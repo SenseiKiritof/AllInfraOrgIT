@@ -154,7 +154,8 @@ works with a public ACME CA and with a private ACME CA.
 
 - Public names: HTTP-01 or DNS-01, depending on reachability and DNS provider.
 - Internal-only names: a private ACME CA is required. A public ACME CA cannot
-  validate names that are not resolvable from its validation network.
+  validate names that are not resolvable from its validation network. See
+  [the internal CA runbook](../operations/certificate-authority.md).
 - Wildcards: DNS-01 only.
 - External/shared certificates: tracked and imported, not automatically
   renewed by the application.
