@@ -1,6 +1,30 @@
 # Certificate management and monitoring
 
-Status: draft, not implemented.
+Status: partial implementation. Inventory, TLS probe, manual import, encrypted
+key retention, self-signed generation, HAProxy/nginx deployment and ACME
+DNS-01 order handling are implemented. Public/private CA operations, provider
+adapters and notification integrations remain configuration-dependent.
+
+## Implementation status
+
+Implemented:
+
+- canonical inventory and host TLS probing with opt-in SSH fallback;
+- manual import and tracking, including encrypted private key retention and
+  audited export;
+- self-signed RSA/ECDSA generation;
+- HAProxy storage, HAProxy file and nginx file deployment with backup, reload
+  verification and rollback;
+- ACME DNS-01 orders with manual TXT validation, an optional webhook publisher
+  and automatic renewal order creation.
+
+Pending or configuration-dependent:
+
+- installation and operation of an internal ACME CA (see the runbook);
+- a DNS provider webhook for fully automatic TXT publication;
+- email/chat notification sinks and historical trend pages;
+- adoption of discovered HAProxy storage certificates into the canonical
+  inventory.
 
 ## Context
 
