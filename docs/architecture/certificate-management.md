@@ -301,6 +301,31 @@ UI:
   states.
 - Security tests for private key access, permission boundaries and audit.
 
+## Security controls
+
+- Private key material is redacted from errors, deployment records and audit
+  details; protocol responses are not copied into stored error messages.
+- File deployments use an allowlist of root directories, reject traversal and
+  unsafe path characters, and set private-key files (including backups) to mode
+  0600. Public certificate files are mode 0644.
+- Deployments to the same target are serialized in-process; a multi-instance
+  deployment should add a database lock.
+- SSH certificate probing is opt-in (`SshProbeEnabled=false` by default), limited
+  to configured ports and bounded by a maximum target count. Loopback,
+  link-local, unspecified and multicast destinations are rejected.
+- ACME directory and webhook URLs require HTTPS and may be restricted to an
+  allowlist; the webhook client does not follow redirects.
+- Mutating certificate endpoints are rate-limited per user.
+- Private key export uses a short-lived, one-time token bound to the certificate
+  and user, in addition to SystemAdmin and CSRF checks.
+- Retained keys, export tokens and finished ACME order keys are cleaned up by an
+  independent retention job. A startup rewrap moves old key versions to the
+  current KEK; the KEK belongs in a secret manager or KMS.
+- ACME order keys are discarded when an order completes, fails or is cancelled.
+  The ACME order list is SystemAdmin-only.
+- Certificate metadata remains part of the D7 inventory read model; private
+  keys and ACME account keys are never returned by read endpoints.
+
 ## Open decisions
 
 - DNS challenge provider/API for public and internal zones (values are local).
