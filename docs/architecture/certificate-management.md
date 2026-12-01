@@ -325,6 +325,14 @@ UI:
   The ACME order list is SystemAdmin-only.
 - Certificate metadata remains part of the D7 inventory read model; private
   keys and ACME account keys are never returned by read endpoints.
+- Certificate deletion is SystemAdmin-only and audited. Display names reject
+  markup characters, HAProxy storage names accept only plain file names, and
+  rate-limited endpoints return `Retry-After`.
+- Expected 4xx responses are logged without stack traces, and every response
+  carries a restrictive `Permissions-Policy` header.
+- Keycloak OIDC federation cookies use `SameSite=None` by design; the
+  application session cookie stays `__Host-`, `HttpOnly`, `Secure` and
+  `SameSite=Lax`.
 
 ## Open decisions
 
