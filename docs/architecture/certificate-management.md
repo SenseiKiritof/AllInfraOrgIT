@@ -328,8 +328,17 @@ UI:
 - Certificate deletion is SystemAdmin-only and audited. Display names reject
   markup characters, HAProxy storage names accept only plain file names, and
   rate-limited endpoints return `Retry-After`.
-- Expected 4xx responses are logged without stack traces, and every response
-  carries a restrictive `Permissions-Policy` header.
+- Expected 4xx responses are logged without stack traces, and security headers
+  (including `Permissions-Policy`) are re-applied to error responses written by
+  the exception handler.
+- Deleting a certificate removes the manual targets created with it; discovered
+  inventory targets stay and are unlinked for re-adoption.
+- ACME directory URLs reject embedded credentials and local, loopback or
+  link-local literals unless explicitly allowed; the host allowlist stays
+  optional and the endpoint is SystemAdmin-only.
+- Request bounds: at most 100 SANs, 200-character contact email, 500-character
+  directory URL and export reason; imported display names and CN fallbacks are
+  sanitized.
 - Keycloak OIDC federation cookies use `SameSite=None` by design; the
   application session cookie stays `__Host-`, `HttpOnly`, `Secure` and
   `SameSite=Lax`.
