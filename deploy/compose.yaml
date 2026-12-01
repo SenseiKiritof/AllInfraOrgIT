@@ -204,6 +204,18 @@ services:
       Mcp__Oidc__RequireHttpsMetadata: "false"
       ServerAccess__CredentialKeys__1: ${ServerAccess__CredentialKey:?definisci ServerAccess__CredentialKey in .env}
       ServerAccess__CurrentKeyVersion: ${ServerAccess__CurrentKeyVersion:-1}
+      Certificates__CurrentKeyVersion: ${Certificates__CurrentKeyVersion:-1}
+      Certificates__KeyEncryptionKeys__1: ${CERTIFICATES_KEY_ENCRYPTION_KEY:?definisci CERTIFICATES_KEY_ENCRYPTION_KEY in .env}
+      Certificates__KeyRetentionDays: ${Certificates__KeyRetentionDays:-30}
+      Certificates__SshProbeEnabled: ${Certificates__SshProbeEnabled:-false}
+      Certificates__ProbeAllowedPorts__0: ${Certificates__ProbeAllowedPorts__0:-443}
+      Certificates__ProbeAllowedPorts__1: ${Certificates__ProbeAllowedPorts__1:-8443}
+      Certificates__Acme__DirectoryUrl: ${CERTIFICATES_ACME_DIRECTORY_URL:-https://acme-v02.api.letsencrypt.org/directory}
+      Certificates__Acme__Email: ${CERTIFICATES_ACME_EMAIL:-}
+      Certificates__Acme__Publisher: ${CERTIFICATES_ACME_PUBLISHER:-Manual}
+      Certificates__Acme__WebhookUrl: ${CERTIFICATES_ACME_WEBHOOK_URL:-}
+      Certificates__Acme__WebhookToken: ${CERTIFICATES_ACME_WEBHOOK_TOKEN:-}
+      Certificates__Acme__AutoValidate: ${CERTIFICATES_ACME_AUTO_VALIDATE:-false}
       ENC_KEY: ${ENC_KEY:-}
       DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
       SessionStore__MaxSessionsPerUser: ${SESSION_MAX_PER_USER:-10}

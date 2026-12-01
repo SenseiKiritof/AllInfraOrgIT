@@ -141,6 +141,20 @@ decoded_len="$(printf '%s' "$credential_key" | openssl base64 -d -A 2>/dev/null 
 [ "$decoded_len" -eq 32 ] ||
   fail "ServerAccess__CredentialKey deve decodificare a 32 byte (trovati $decoded_len): openssl rand -base64 32"
 
+certificate_key="$(get_value CERTIFICATES_KEY_ENCRYPTION_KEY)"
+[ -n "$certificate_key" ] || fail "CERTIFICATES_KEY_ENCRYPTION_KEY mancante o vuota in $ENV_FILE"
+check_placeholder CERTIFICATES_KEY_ENCRYPTION_KEY "$certificate_key"
+[ "${#certificate_key}" -eq 44 ] ||
+  fail "CERTIFICATES_KEY_ENCRYPTION_KEY deve essere base64 di 32 byte (44 caratteri): openssl rand -base64 32"
+case "$certificate_key" in
+  *=) ;;
+  *) fail "CERTIFICATES_KEY_ENCRYPTION_KEY non e base64 valido: openssl rand -base64 32" ;;
+esac
+decoded_len="$(printf '%s' "$certificate_key" | openssl base64 -d -A 2>/dev/null | wc -c | tr -d '[:space:]')" ||
+  fail "CERTIFICATES_KEY_ENCRYPTION_KEY non e base64 valido"
+[ "$decoded_len" -eq 32 ] ||
+  fail "CERTIFICATES_KEY_ENCRYPTION_KEY deve decodificare a 32 byte (trovati $decoded_len): openssl rand -base64 32"
+
 # Image tags are part of the deploy input. A fresh .env must make an explicit
 # choice, and a mutable branch tag is refused unless the exact manifest is
 # pinned by digest: deploy must be reproducible.
