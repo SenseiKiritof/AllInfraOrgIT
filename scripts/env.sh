@@ -16,6 +16,12 @@ if ! grep -q '^ServerAccess__CredentialKey=' "$DOCKER_DIR/.env"; then
   printf 'ServerAccess__CredentialKey=%s\n' "$key" >> "$DOCKER_DIR/.env"
 fi
 
+# Chiave AES-GCM di sviluppo per la retention cifrata dei certificati e gli account ACME.
+if ! grep -q '^Certificates__KeyEncryptionKey=' "$DOCKER_DIR/.env"; then
+  key=$(openssl rand -base64 32 2>/dev/null || head -c 32 /dev/urandom | base64)
+  printf 'Certificates__KeyEncryptionKey=%s\n' "$key" >> "$DOCKER_DIR/.env"
+fi
+
 set -a
 # shellcheck disable=SC1091
 source "$DOCKER_DIR/.env"
