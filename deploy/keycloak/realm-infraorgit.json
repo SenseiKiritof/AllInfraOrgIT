@@ -1,6 +1,7 @@
 {
   "realm": "infraorgit",
   "displayName": "InfraOrgIT",
+  "loginTheme": "infraorgit",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,

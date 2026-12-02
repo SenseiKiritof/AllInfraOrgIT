@@ -107,6 +107,7 @@ services:
     volumes:
       - ./keycloak/entrypoint.sh:/opt/keycloak/entrypoint.sh:ro
       - ./keycloak/realm-infraorgit.json:/opt/keycloak/realm/realm-infraorgit.json:ro
+      - ./keycloak/themes/infraorgit:/opt/keycloak/themes/infraorgit:ro
       - keycloak-quarkus:/opt/keycloak/lib/quarkus
     # /tmp and the import/cache directory are ephemeral; the entrypoint
     # renders the realm into /opt/keycloak/data/import on every start.
