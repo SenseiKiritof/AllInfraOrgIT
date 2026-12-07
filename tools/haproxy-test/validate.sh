@@ -1,3 +1,4 @@
 #!/bin/sh
 set -eu
-/usr/local/sbin/haproxy -c -f /etc/haproxy/haproxy.cfg
+config="${DATAPLANEAPI_TRANSACTION_FILE:-/etc/haproxy/haproxy.cfg}"
+exec /usr/local/sbin/haproxy -c -f "$config"
