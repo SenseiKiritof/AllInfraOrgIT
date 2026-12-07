@@ -1,13 +1,22 @@
 COMPOSE ?= docker compose -f ../InfraOrgITDocker/compose.yaml
 DOCKER_DIR ?= ../InfraOrgITDocker
 
-.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke legacy-dry-run release up-images check-env
+.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke legacy-dry-run release up-images check-env haproxy-test-up haproxy-test-down haproxy-test-verify
 
 dev:
 	./scripts/dev.sh
 
 openapi:
 	../InfraOrgITApi/scripts/openapi.sh
+
+haproxy-test-up:
+	docker compose -f tools/haproxy-test/compose.yaml up -d --build
+
+haproxy-test-down:
+	docker compose -f tools/haproxy-test/compose.yaml down
+
+haproxy-test-verify:
+	./tools/haproxy-test/verify.sh
 
 backup:
 	./scripts/backup.sh
