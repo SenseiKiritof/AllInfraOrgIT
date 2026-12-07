@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-07T15:25:27Z",
+  "generatedAt": "2026-12-07T16:19:59Z",
   "repos": {
-    "InfraOrgITApi": "c3c261ade69021b5eb9f292d4d794f20b7b0fa32",
-    "InfraOrgITWeb": "0e45c8181a138066de0c44f06632b7d336f643bd",
+    "InfraOrgITApi": "4db02ca8befd1d3ca81827464cbd759319f45901",
+    "InfraOrgITWeb": "c5093627489e47e74b0a596fc53ebe0b12378233",
     "InfraOrgITDocker": "9d302a00de8dee78ba1f1c0be700d343a7eb7a4b",
     "InfraOrgITDesktop": "904339719d7d86c7aa0079739e6bf4b44f4de510"
   }
