@@ -1,0 +1,34 @@
+config_version: 2
+name: local-haproxy-test
+dataplaneapi:
+  host: 0.0.0.0
+  port: 5555
+  user:
+    - name: admin
+      password: local-test
+      insecure: true
+  resources:
+    maps_dir: /etc/haproxy/maps
+    ssl_certs_dir: /etc/haproxy/ssl
+    general_storage_dir: /etc/haproxy/general
+    spoe_dir: /etc/haproxy/spoe
+  transaction:
+    transaction_dir: /var/lib/dataplaneapi/transactions
+    backups_number: 5
+    backups_dir: /var/lib/dataplaneapi/backups
+haproxy:
+  config_file: /etc/haproxy/haproxy.cfg
+  haproxy_bin: /usr/local/sbin/haproxy
+  master_worker_mode: true
+  reload:
+    reload_delay: 1
+    reload_strategy: custom
+    reload_cmd: /usr/local/bin/haproxy-test-reload
+    restart_cmd: /usr/local/bin/haproxy-test-reload
+    validate_cmd: /usr/local/bin/haproxy-test-validate
+log_targets:
+  - log_to: stdout
+    log_level: info
+    log_types:
+      - access
+      - app

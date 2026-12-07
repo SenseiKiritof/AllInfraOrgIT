@@ -1,0 +1,20 @@
+services:
+  haproxy-test:
+    build:
+      context: .
+      args:
+        DPA_VERSION: 3.2.20
+    image: infraorgit-haproxy-test:3.2.25-dpa3.2.20
+    container_name: infraorgit-haproxy-test
+    ports:
+      - "18443:8443"
+      - "18404:8404"
+      - "15555:5555"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS -u admin:local-test http://127.0.0.1:5555/v3/services/haproxy/configuration/version >/dev/null
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 10s
