@@ -328,7 +328,8 @@ the SSH-command log and is not reshaped.
   token authentication and read-only tools: `list_servers`, `get_server`,
   `list_providers`, `list_applications`, `get_application`, `list_projects`,
   `get_project`, `list_deployments`, `list_reachability_tests`,
-  `get_topology`, `list_executions` (SystemAdmin). The inventory read tools
+  `list_server_actions`, `get_topology`, `list_executions` (SystemAdmin).
+  The inventory read tools
   return all environments under the D7 read model, not a per-environment
   subset.
 - Every tool call writes an `AuditEvents` row; denied/revoked tokens get 401.
@@ -345,7 +346,8 @@ the SSH-command log and is not reshaped.
   read-write by choice. Action tools additionally require an approved
   `McpAgent`.
 - Caddy routes `/mcp*` and the discovery path to the API.
-- Action tools `run_reachability_tests` and `run_application_action`:
+- Action tools `run_reachability_tests`, `run_application_action` and
+  `run_server_action` (global actions available on every server):
   require `mcp:operate`, an approved `McpAgent` with the individual permission
   (or a legacy user/group `McpGrant`), and `ServerOperator`/`ServerAdmin`;
   `confirm=true` is mandatory; results and denials are audited. There is no
