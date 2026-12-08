@@ -56,7 +56,9 @@ Verified against the legacy backend on 2026-10-25 (`MinimalApis/*`, `ServerAcces
 | ServerCredentials (including `/Servers/{id}/Ssh`, `/HostKey`) | `SystemAdmin` | `SystemAdmin` | reads and writes protected |
 | CommandTemplates | `SystemAdmin` | `SystemAdmin` | reads and writes protected |
 | ApplicationActions config (`GET/POST` per application, `PUT/DELETE`) | `SystemAdmin` | `SystemAdmin` | operators do not see scripts/parameters |
+| ServerActions config (`/api/server-actions` `GET/POST/PUT/DELETE`) | `SystemAdmin` | `SystemAdmin` | global actions available on every server; operators only see buttons |
 | ApplicationActions deploy (`GET` buttons, `POST .../Run`) | `ServerOperator` | `ServerOperator` | `ServerAdmin` included |
+| ServerActions run (`GET /api/servers/{id}/actions`, `POST .../run`) | `ServerOperator` | `ServerOperator` | `ServerAdmin` included; same confirmation, sudo and audit as application actions |
 | Global ReachabilityTests (`/ReachabilityTests`) | `SystemAdmin` | `SystemAdmin` | the run is only per server or environment |
 | ReachabilityTests per server | `ServerOperator` | `ServerAdmin` | `GET` and run = Operator; CRUD = Admin |
 | Reachability run per environment | — | `ServerOperator` | `POST /ProviderEnvironments/{id}/ReachabilityTests/Run` |
@@ -135,7 +137,7 @@ General rules:
 | CRUD Users, Groups, Roles, Menus, ProviderEnvironmentGroupRoles | `SystemAdmin` |
 | CRUD ServerCredentials; SSH assignment; host key reset | `SystemAdmin` |
 | File transfer configuration (`PUT /api/servers/{id}/file-transfer`) | `SystemAdmin` |
-| CRUD CommandTemplates; ApplicationActions config (including the sudo flag) | `SystemAdmin` |
+| CRUD CommandTemplates; ApplicationActions and ServerActions config (including the sudo flag) | `SystemAdmin` |
 | Global ReachabilityTests (CRUD and run) | `SystemAdmin` |
 | Read CommandExecutions (audit) | `SystemAdmin` |
 | Server create/edit/delete | `ServerAdmin` on the server's environment |
@@ -151,7 +153,7 @@ General rules:
 | Delete Topology node `Server` or `ServerApplication` | `ServerAdmin` on all environments touched by the cascade |
 | SSH console | `ServerAdmin` on the server's environment |
 | SFTP/FTP file browser (`/api/servers/{id}/files...`) | `ServerAdmin` on the server's environment |
-| Run ApplicationActions and reachability per server/environment | `ServerOperator` on the environment |
+| Run ApplicationActions, ServerActions and reachability per server/environment | `ServerOperator` on the environment |
 | CRUD ReachabilityTests per server | `ServerAdmin` on the server's environment |
 | Read connection policy | authenticated | — | the desktop needs it before opening a tunnel |
 | Update connection policy | `SystemAdmin` | — | one row shared by every API node in the cluster |
