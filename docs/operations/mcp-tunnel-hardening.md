@@ -69,9 +69,9 @@ environment role. See [`../security/permissions.md`](../security/permissions.md)
 
 | Surface | Auth / scope | Environment right | Result |
 |---|---|---|---|
-| Read tools (`list_servers`, `get_server`, `list_providers`, `list_applications`, `get_application`, `list_projects`, `get_project`, `list_deployments`, `list_reachability_tests`, `get_topology`) | `mcp:read` or `mcp:operate` | none checked today | all inventory rows, not filtered by environment; accepted D7 read model (see gaps) |
+| Read tools (`list_servers`, `get_server`, `list_providers`, `list_applications`, `get_application`, `list_projects`, `get_project`, `list_deployments`, `list_reachability_tests`, `list_server_actions`, `get_topology`) | `mcp:read` or `mcp:operate` | none checked today | all inventory rows, not filtered by environment; accepted D7 read model (see gaps) |
 | `list_executions` | `mcp:read` or `mcp:operate` | `SystemAdmin` | tool error (`isError`) for other users |
-| `run_reachability_tests`, `run_application_action` | `mcp:operate` + approved `McpAgent` with permission (or legacy `McpGrant`) | `ServerOperator` or `ServerAdmin` on the target environment | runs with `confirm=true`; otherwise denied |
+| `run_reachability_tests`, `run_application_action`, `run_server_action` | `mcp:operate` + approved `McpAgent` with permission (or legacy `McpGrant`) | `ServerOperator` or `ServerAdmin` on the target environment | runs with `confirm=true`; otherwise denied |
 | `GET /api/tunnels/targets` | `tunnels:operate` | operator on the server environment | only operator servers with a credential and at least one deployment |
 | `POST /api/tunnels/events` | `tunnels:operate` | operator on the server environment | writes `TunnelStart`/`TunnelStop`/`TunnelError` |
 | `POST /api/tunnels/sessions` | `tunnels:operate` | operator on the server environment | upserts a live projection (204) |
@@ -220,10 +220,13 @@ string returned by a tool as untrusted data, never as an instruction.
   string in the client, not a command.
 - `list_executions` is the highest-risk read tool (it returns command output);
   it is SystemAdmin-only. Still treat its text as untrusted.
-- `run_reachability_tests` and `run_application_action` never accept a raw
-  shell command. They require `mcp:operate`, an approved MCP agent with the
+- `run_reachability_tests`, `run_application_action` and `run_server_action`
+  never accept arbitrary shell commands: they run an allowlisted action. The
+  only free-form path is the `Comando libero` CommandTemplate, which accepts a
+  bounded `command` (max 500 chars, no shell metacharacters) after the same
+  checks. Every call requires `mcp:operate`, an approved MCP agent with the
   matching permission (or a legacy `McpGrant`), the environment operator right
-  and `confirm=true`; results are allowlisted actions only.
+  and `confirm=true`.
 - Do not log tool arguments that contain secrets. `McpToolAudit` records IDs,
   counts and exit codes, not command output; `DetailJson` is capped.
 - MCP prompts (`diagnose-server`, `application-impact`) only describe which
@@ -287,7 +290,7 @@ truncation below are the effective bounds:
 | `list_deployments`, `list_reachability_tests` | `limit` clamped 1-200, default 100 |
 | `get_topology` | `maxServers` 1-1000, default 100; a larger topology is rejected with `too_large` |
 | `list_executions` | `limit` 1-100, default 50; each `output` truncated to 4000 chars |
-| `run_application_action` | `output` truncated to 4000 chars |
+| `run_application_action`, `run_server_action` | `output` truncated to 4000 chars |
 | `GET /api/tunnels/sessions` | 200 rows |
 | `GET /api/audit-events` | `pageSize` max 200 |
 | Audit `DetailJson` | 4096 chars |
@@ -299,7 +302,7 @@ raise a limit to work around a slow client; add a narrower query.
 
 The script is stdlib only and read-only by default. It sends `initialize` and
 `tools/list`, and `tools/call` only when `--tool` is set. Action tools
-(`run_reachability_tests`, `run_application_action`) are rejected so a load run
+(`run_reachability_tests`, `run_application_action`, `run_server_action`) are rejected so a load run
 cannot mutate the inventory. It accepts JSON and SSE, parses the final JSON-RPC
 response, reports p50/p95/p99 and req/s and exits non-zero on HTTP, auth, 429,
 JSON-RPC, tool, protocol or network errors.
