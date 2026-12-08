@@ -6,7 +6,7 @@
 | **Target** | HAProxy configuration read, bind/frontend/backend/server/health-check write paths and raw editor |
 | **Scope** | `InfraOrgITApi` HAProxy feature, `InfraOrgITWeb` HAProxy configuration page, local HAProxy 3.2.25 + Data Plane API 3.2.20 |
 | **Method** | OWASP Top 10 2021 checklist, source review, unit and integration tests, dependency audit, Trivy image scans |
-| **Status** | 5 findings fixed in this pass; residuals documented |
+| **Status** | 6 findings fixed in this pass; residuals documented |
 
 ## 1. Findings fixed
 
@@ -52,6 +52,13 @@ This is a development/test dependency, not shipped in the Web runtime image.
 
 Raw and full configuration responses now carry `Cache-Control: no-store`.
 
+### OW-06 — Low (A06) — runtime image packages
+
+The Web runtime now runs `apk upgrade --no-cache` (7 HIGH to 1 HIGH, the
+remaining Caddy `golang.org/x/net` upstream finding). Keycloak was moved from
+26.8.1 to 26.8.2 (8 HIGH/1 CRITICAL to 1 HIGH). MySQL remains on the latest
+`8.4` digest with its upstream `certifi` CRITICAL.
+
 ## 2. Residual risks
 
 - **Upstream image CVEs:** the current `caddy:2-alpine`,
@@ -82,7 +89,7 @@ Raw and full configuration responses now carry `Cache-Control: no-store`.
   - `infraorgit-api`: 0
   - `infraorgit-web`: 1 HIGH (Caddy upstream)
   - `keycloak:26.8.2`: 1 HIGH (upstream)
-  - `mysql:8.4`: upstream findings remain
+  - `mysql:8.4`: 1 CRITICAL (upstream `certifi`)
 - Local raw editor: valid configuration accepted; `normalize-uri
   bogus-normalizer` rejected with `unknown normalizer` and the source line;
   `normalize-uri`/`http-check` directives remain after apply.
