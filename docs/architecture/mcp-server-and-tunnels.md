@@ -81,6 +81,7 @@ Action tools in a second phase, reusing the existing guarded services:
 |---|---|---|
 | `reachability.run` | `ServerOperator` on the target environment | rate limit, explicit `confirm: true` |
 | `actions.run` | `ServerOperator` on the target environment | confirmation, idempotency key, existing redaction |
+| `set_haproxy_server_state` | `ServerOperator` on the target environment, plus the agent's `haproxy.server-state` permission | confirmation, runtime server state only |
 | `tunnels.*` | `ServerOperator` / `ServerAdmin` | see section 4 |
 
 No create/update/delete tools in v1. No raw shell: `commands` would be a
@@ -346,8 +347,9 @@ the SSH-command log and is not reshaped.
   read-write by choice. Action tools additionally require an approved
   `McpAgent`.
 - Caddy routes `/mcp*` and the discovery path to the API.
-- Action tools `run_reachability_tests`, `run_application_action` and
-  `run_server_action` (global actions available on every server):
+- Action tools `run_reachability_tests`, `run_application_action`,
+  `run_server_action` (global actions available on every server) and
+  `set_haproxy_server_state` (HAProxy ready/drain/maint/check/forced state):
   require `mcp:operate`, an approved `McpAgent` with the individual permission
   (or a legacy user/group `McpGrant`), and `ServerOperator`/`ServerAdmin`;
   `confirm=true` is mandatory; results and denials are audited. There is no

@@ -454,6 +454,8 @@ global read grant:
 | See instance candidates and their server | `ServerAdmin` on the environment (discovery is automatic; approval is admin) |
 | Read overview, routes, servers, metrics, certificate metadata | `ServerOperator` on the instance's environment |
 | Runtime actions (ready/drain/maint/check/force/shutdown) | `ServerOperator` |
+| MCP read tools (overview, routes, servers, metrics, certificates) | `ServerOperator` on the instance's environment; results filtered per environment |
+| MCP `set_haproxy_server_state` | `ServerOperator` on the instance's environment plus the agent's `haproxy.server-state` permission |
 | Config write, preview/apply/rollback, route binding | `ServerAdmin` |
 | Raw config read | `ServerAdmin` (may expose backend addresses and ACL names) |
 | Instance endpoint/CA/API version/MonitoringChoice | `ServerAdmin` on the linked environment |
@@ -500,6 +502,23 @@ realistic selection; a batch endpoint can lower this later), `haproxy-apply`
 | `GET /snapshots`, `POST /snapshots/{id}/rollback` | `ServerAdmin` | inspect/restore |
 | `PUT /routes/{bindingId}` | `ServerAdmin` | confirm/ignore a suggested binding |
 | `GET /import/preview`, `POST /import/apply` | `SystemAdmin` | one-off manager import |
+
+### 6.1 MCP tools
+
+`/mcp` exposes HAProxy in two directions only:
+
+- read tools reuse the `/api/haproxy` snapshots (instances, overview, routes,
+  servers, metrics, certificate metadata) and are filtered per environment:
+  they return nothing for instances where the caller is not `ServerOperator`.
+- `set_haproxy_server_state` is an action tool over
+  `POST /instances/{id}/server-actions` (ready/drain/maint/check/forced state).
+  It requires `mcp:operate`, an approved `McpAgent` with the individual
+  `haproxy.server-state` permission and `ServerOperator` on the instance's
+  environment; `confirm=true` is mandatory and each call writes an audit row.
+
+No MCP tool reads or writes HAProxy configuration, certificates or credentials:
+config preview/apply/rollback and certificate upload/delete stay in the UI
+under `ServerAdmin`, and Data Plane API passwords never leave the API process.
 
 ## 7. Data Plane API client
 
