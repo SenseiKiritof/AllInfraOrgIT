@@ -1,6 +1,7 @@
 # HAProxy management inside InfraOrgIT
 
-- Status: draft plan, not implemented
+- Status: partially implemented in `dev`; discovery, monitoring, runtime
+  actions (partial) and config management are in place, cutover not started.
 - Date: 2026-11-25
 - Scope: bring HAProxy Manager capabilities into InfraOrgIT, using the Data
   Plane API and the existing inventory, RBAC, audit and UI.
@@ -299,6 +300,12 @@ Measured on the lab (HAProxy 2.8.30, Data Plane API 3.0.28):
 | Data Plane API `GET /services/haproxy/stats/native` | **66 distinct fields** per row | strict subset of the CSV; 4 frontend, 45 backend, 56 server rows in the lab |
 | Data Plane API `GET /services/haproxy/runtime/info` | **58 process fields** | version, uptime, connections, SSL, tasks, memory, threads |
 | Data Plane API `GET /info` | API build/version only | not a metric source |
+
+Runtime actions, verified on Data Plane API 3.2.20: the runtime server endpoint
+exposes only `admin_state` (`ready`, `drain`, `maint`). Check on/off, forced
+state (up/nolb/down) and session shutdown have no Data Plane equivalent and go
+through the stats page (`POST /stats` with `st=DONE` in the redirect), so they
+require `StatsBaseUrl`.
 
 Native fields by area:
 
