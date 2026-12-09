@@ -328,7 +328,7 @@ the SSH-command log and is not reshaped.
   token authentication and read-only tools: `list_servers`, `get_server`,
   `list_providers`, `list_applications`, `get_application`, `list_projects`,
   `get_project`, `list_deployments`, `list_reachability_tests`,
-  `list_server_actions`, `get_topology`, `list_executions` (SystemAdmin).
+  `list_server_actions`, `list_application_actions`, `get_topology`, `list_executions` (SystemAdmin).
   The inventory read tools
   return all environments under the D7 read model, not a per-environment
   subset.

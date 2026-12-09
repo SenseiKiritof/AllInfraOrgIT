@@ -69,7 +69,7 @@ environment role. See [`../security/permissions.md`](../security/permissions.md)
 
 | Surface | Auth / scope | Environment right | Result |
 |---|---|---|---|
-| Read tools (`list_servers`, `get_server`, `list_providers`, `list_applications`, `get_application`, `list_projects`, `get_project`, `list_deployments`, `list_reachability_tests`, `list_server_actions`, `get_topology`) | `mcp:read` or `mcp:operate` | none checked today | all inventory rows, not filtered by environment; accepted D7 read model (see gaps) |
+| Read tools (`list_servers`, `get_server`, `list_providers`, `list_applications`, `get_application`, `list_projects`, `get_project`, `list_deployments`, `list_reachability_tests`, `list_server_actions`, `list_application_actions`, `get_topology`) | `mcp:read` or `mcp:operate` | none checked today | all inventory rows, not filtered by environment; accepted D7 read model (see gaps) |
 | `list_executions` | `mcp:read` or `mcp:operate` | `SystemAdmin` | tool error (`isError`) for other users |
 | `run_reachability_tests`, `run_application_action`, `run_server_action` | `mcp:operate` + approved `McpAgent` with permission (or legacy `McpGrant`) | `ServerOperator` or `ServerAdmin` on the target environment | runs with `confirm=true`; otherwise denied |
 | `GET /api/tunnels/targets` | `tunnels:operate` | operator on the server environment | only operator servers with a credential and at least one deployment |
