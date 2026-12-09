@@ -1,7 +1,7 @@
 COMPOSE ?= docker compose -f ../InfraOrgITDocker/compose.yaml
 DOCKER_DIR ?= ../InfraOrgITDocker
 
-.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke legacy-dry-run release up-images check-env haproxy-test-up haproxy-test-down haproxy-test-verify
+.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke legacy-dry-run release up-images check-env haproxy-test-up haproxy-test-down haproxy-test-verify haproxy-test-live
 
 dev:
 	./scripts/dev.sh
@@ -17,6 +17,11 @@ haproxy-test-down:
 
 haproxy-test-verify:
 	./tools/haproxy-test/verify.sh
+
+haproxy-test-live: haproxy-test-up
+	HAPROXY_TEST_URL=http://localhost:15555 HAPROXY_TEST_AUTH=admin:local-test \
+		dotnet test ../InfraOrgITApi/InfraOrgIt.slnx \
+			--filter "FullyQualifiedName~HaproxyDataPlaneTests"
 
 backup:
 	./scripts/backup.sh
