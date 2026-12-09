@@ -86,3 +86,251 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
+-- BEGIN InfraOrgIT package action seed (source of truth)
+SET @old_mode = @@SESSION.sql_mode;
+SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',NO_BACKSLASH_ESCAPES');
+INSERT INTO `CommandTemplates` (`Name`, `Description`, `Script`, `RequiresSudo`, `CreatedAt`, `UpdatedAt`, `Version`)
+SELECT 'Aggiornamento pacchetti', 'Aggiorna i pacchetti in una sessione tmux staccata; log in /var/log e rescue timer.', 'set -eu
+
+SESSION=infraorgit-apt-upgrade
+LOG=/var/log/infraorgit-apt-upgrade.log
+EXIT=/var/log/infraorgit-apt-upgrade.exit
+HELPER=/usr/local/sbin/infraorgit-apt-upgrade
+RESCUE=/usr/local/sbin/infraorgit-apt-rescue
+RESCUE_LOG=/var/log/infraorgit-apt-rescue.log
+
+say() { printf ''%s\n'' "$*"; }
+command -v apt-get >/dev/null 2>&1 || { say "apt-get non disponibile: server non Debian/Ubuntu."; exit 7; }
+
+command -v tmux >/dev/null 2>&1 || { say "tmux non installato: azione annullata."; exit 2; }
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+  say "Sessione $SESSION gia attiva."
+  say "Rientro: sudo tmux attach -t $SESSION"
+  exit 3
+fi
+
+lock_busy() {
+  for f in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/cache/apt/archives/lock; do
+    [ -e "$f" ] || continue
+    if command -v fuser >/dev/null 2>&1; then
+      fuser -s "$f" 2>/dev/null && return 0
+    elif command -v lsof >/dev/null 2>&1; then
+      lsof "$f" >/dev/null 2>&1 && return 0
+    else
+      say "Ne fuser ne lsof disponibili: impossibile verificare il lock dpkg."
+      exit 4
+    fi
+  done
+  return 1
+}
+
+if lock_busy; then
+  say "Lock dpkg occupato: azione annullata."
+  exit 4
+fi
+if [ -n "$(dpkg --audit 2>/dev/null)" ]; then
+  say "dpkg --audit non e vuoto: azione annullata. Eseguire dpkg --configure -a."
+  exit 5
+fi
+
+cat > "$HELPER" <<''HELPER_EOF''
+#!/bin/bash
+set -u
+set -o pipefail
+
+LOG=/var/log/infraorgit-apt-upgrade.log
+EXIT=/var/log/infraorgit-apt-upgrade.exit
+RESCUE_LOG=/var/log/infraorgit-apt-rescue.log
+
+exec > >(tee -a "$LOG") 2>&1
+echo "== $(date -Is) start upgrade"
+
+proxy_env=absent
+for v in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY; do
+  if [ -n "$(printenv "$v" 2>/dev/null)" ]; then proxy_env=present; break; fi
+done
+if apt-config dump 2>/dev/null | grep -qi ''Acquire::.*Proxy''; then
+  proxy_apt=configured
+else
+  proxy_apt=none
+fi
+echo "proxy_env=$proxy_env proxy_apt=$proxy_apt"
+
+ssh_port() {
+  local p
+  p=$(sshd -T 2>/dev/null | awk ''/^port /{print $2; exit}'')
+  printf ''%s'' "${p:-22}"
+}
+ssh_listening() {
+  local p="$1"
+  ss -ltnH "sport = :$p" 2>/dev/null | grep -q .
+}
+restart_ssh() {
+  if systemctl is-enabled --quiet ssh.socket 2>/dev/null; then
+    systemctl restart ssh.socket
+  else
+    systemctl restart ssh
+  fi
+}
+finish() {
+  rc=$?
+  port=$(ssh_port)
+  if ! ssh_listening "$port"; then
+    echo "== $(date -Is) SSH non in ascolto sulla porta $port: dpkg --configure -a"
+    DEBIAN_FRONTEND=noninteractive dpkg --force-confold --configure -a || true
+    echo "== $(date -Is) restart ssh"
+    restart_ssh || true
+  fi
+  echo "$rc" > "$EXIT"
+  echo "== $(date -Is) exit=$rc"
+  systemctl stop infraorgit-apt-rescue.timer 2>/dev/null || true
+  exit "$rc"
+}
+trap finish EXIT
+
+DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get update
+rc=$?
+if [ "$rc" -eq 0 ]; then
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l \
+    apt-get -y -o Dpkg::Options::=--force-confdef \
+      -o Dpkg::Options::=--force-confold full-upgrade
+  rc=$?
+fi
+exit "$rc"
+HELPER_EOF
+chmod 755 "$HELPER"
+
+cat > "$RESCUE" <<''RESCUE_EOF''
+#!/bin/bash
+set -u
+set -o pipefail
+exec > >(tee -a /var/log/infraorgit-apt-rescue.log) 2>&1
+echo "== $(date -Is) rescue check"
+ssh_port() {
+  local p
+  p=$(sshd -T 2>/dev/null | awk ''/^port /{print $2; exit}'')
+  printf ''%s'' "${p:-22}"
+}
+port=$(ssh_port)
+if ss -ltnH "sport = :$port" 2>/dev/null | grep -q .; then
+  echo "SSH in ascolto sulla porta $port: niente da fare."
+  exit 0
+fi
+for f in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/cache/apt/archives/lock; do
+  [ -e "$f" ] || continue
+  if command -v fuser >/dev/null 2>&1; then
+    fuser -s "$f" 2>/dev/null && { echo "Lock dpkg occupato: niente da fare."; exit 0; }
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof "$f" >/dev/null 2>&1 && { echo "Lock dpkg occupato: niente da fare."; exit 0; }
+  fi
+done
+echo "SSH non in ascolto e lock libero: dpkg --configure -a"
+DEBIAN_FRONTEND=noninteractive dpkg --force-confold --configure -a || true
+if systemctl is-enabled --quiet ssh.socket 2>/dev/null; then
+  systemctl restart ssh.socket || true
+else
+  systemctl restart ssh || true
+fi
+echo "== $(date -Is) rescue done"
+RESCUE_EOF
+chmod 755 "$RESCUE"
+
+: > "$LOG"
+rm -f "$EXIT"
+
+if command -v systemd-run >/dev/null 2>&1; then
+  systemctl stop infraorgit-apt-rescue.timer 2>/dev/null || true
+  systemctl reset-failed infraorgit-apt-rescue.service 2>/dev/null || true
+  systemd-run --on-active=30min --on-unit-active=15min \
+    --unit=infraorgit-apt-rescue --collect \
+    /usr/local/sbin/infraorgit-apt-rescue >>"$RESCUE_LOG" 2>&1 || \
+    say "ATTENZIONE: timer rescue non creato."
+else
+  say "ATTENZIONE: systemd-run non disponibile, timer rescue non creato."
+fi
+
+if ! tmux new-session -d -s "$SESSION" "$HELPER"; then
+  systemctl stop infraorgit-apt-rescue.timer 2>/dev/null || true
+  say "tmux non avviato: azione annullata."
+  exit 6
+fi
+say "Avviato in tmux ($SESSION). Log: $LOG"
+say "Rientro dalla console: sudo tmux attach -t $SESSION"
+say "La sessione e di root; nessun riavvio automatico."
+', 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0
+WHERE NOT EXISTS (SELECT 1 FROM `CommandTemplates` WHERE `Name` = 'Aggiornamento pacchetti');
+INSERT INTO `CommandTemplates` (`Name`, `Description`, `Script`, `RequiresSudo`, `CreatedAt`, `UpdatedAt`, `Version`)
+SELECT 'Stato aggiornamento', 'Stato della sessione tmux di aggiornamento, log, exit code, dpkg audit, SSH e reboot-required.', 'set -u
+
+SESSION=infraorgit-apt-upgrade
+LOG=/var/log/infraorgit-apt-upgrade.log
+EXIT=/var/log/infraorgit-apt-upgrade.exit
+
+say() { printf ''%s\n'' "$*"; }
+command -v apt-get >/dev/null 2>&1 || { say "apt-get non disponibile: server non Debian/Ubuntu."; exit 7; }
+
+if command -v tmux >/dev/null 2>&1; then
+  if tmux has-session -t "$SESSION" 2>/dev/null; then
+    say "tmux=active"
+  else
+    say "tmux=inactive"
+  fi
+else
+  say "tmux=missing"
+fi
+
+say "== log"
+if [ -f "$LOG" ]; then tail -n 40 "$LOG"; else say "log assente"; fi
+
+say "== exit"
+if [ -f "$EXIT" ]; then say "exit=$(cat "$EXIT")"; else say "exit=in corso/assente"; fi
+
+say "== dpkg --audit"
+dpkg --audit 2>&1 || true
+
+say "== ssh"
+port=$(sshd -T 2>/dev/null | awk ''/^port /{print $2; exit}'')
+port=${port:-22}
+if ss -ltnH "sport = :$port" 2>/dev/null | grep -q .; then
+  say "ssh=listen:$port"
+else
+  say "ssh=down:$port"
+fi
+
+say "== reboot"
+if [ -f /var/run/reboot-required ]; then
+  say "reboot=required"
+  [ -f /var/run/reboot-required.pkgs ] && cat /var/run/reboot-required.pkgs
+else
+  say "reboot=no"
+fi
+
+say "== needrestart"
+if command -v needrestart >/dev/null 2>&1; then
+  NEEDRESTART_MODE=l needrestart -b 2>&1 || true
+else
+  say "needrestart=missing"
+fi
+
+say "== proxy"
+proxy_env=absent
+for v in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY; do
+  if [ -n "$(printenv "$v" 2>/dev/null)" ]; then proxy_env=present; break; fi
+done
+if apt-config dump 2>/dev/null | grep -qi ''Acquire::.*Proxy''; then
+  say "proxy_env=$proxy_env proxy_apt=configured"
+else
+  say "proxy_env=$proxy_env proxy_apt=none"
+fi
+', 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0
+WHERE NOT EXISTS (SELECT 1 FROM `CommandTemplates` WHERE `Name` = 'Stato aggiornamento');
+INSERT INTO `ServerActions` (`Label`, `Order`, `CommandTemplateId`, `CustomScript`, `ParameterValuesJson`, `RequiresConfirmation`, `RequiresSudo`, `CreatedAt`, `UpdatedAt`, `Version`)
+SELECT 'Aggiornamento pacchetti', 10, (SELECT `Id` FROM `CommandTemplates` WHERE `Name` = 'Aggiornamento pacchetti' LIMIT 1), NULL, '{}', 1, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0
+WHERE NOT EXISTS (SELECT 1 FROM `ServerActions` WHERE `Label` = 'Aggiornamento pacchetti')
+  AND EXISTS (SELECT 1 FROM `CommandTemplates` WHERE `Name` = 'Aggiornamento pacchetti');
+INSERT INTO `ServerActions` (`Label`, `Order`, `CommandTemplateId`, `CustomScript`, `ParameterValuesJson`, `RequiresConfirmation`, `RequiresSudo`, `CreatedAt`, `UpdatedAt`, `Version`)
+SELECT 'Stato aggiornamento', 20, (SELECT `Id` FROM `CommandTemplates` WHERE `Name` = 'Stato aggiornamento' LIMIT 1), NULL, '{}', 0, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0
+WHERE NOT EXISTS (SELECT 1 FROM `ServerActions` WHERE `Label` = 'Stato aggiornamento')
+  AND EXISTS (SELECT 1 FROM `CommandTemplates` WHERE `Name` = 'Stato aggiornamento');
+SET SESSION sql_mode = @old_mode;
+-- END InfraOrgIT package action seed
