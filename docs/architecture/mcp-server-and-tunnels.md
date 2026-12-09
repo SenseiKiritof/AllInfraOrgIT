@@ -106,9 +106,9 @@ this application") without adding new permissions.
 - Map the token to `Users.Username` (`preferred_username`) and build a
   `ClaimsPrincipal` the existing `EnvironmentAccessService` accepts. No new
   permission model.
-- Tool visibility is filtered per caller (an operator does not see tools they
-  cannot run), but the call always re-checks: list filtering is UX, not
-  security.
+- Tools are registered from the assembly with `WithToolsFromAssembly`, so the
+  list is the same for every caller; there is no per-caller tool filter. Every
+  tool re-checks scope and environment rights at call time.
 - Scopes are coarse (`mcp:read`, `mcp:operate`); environment-level rights stay
   in the database.
 - Per-client rate limits: e.g. 60 read calls/minute, 10 action calls/minute,
