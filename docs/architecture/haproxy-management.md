@@ -466,7 +466,10 @@ and result; never a password or private key.
 
 All endpoints are under `/api/haproxy`, require the normal session/CSRF, and
 return problem details. New rate-limit policies: `haproxy-read` (120/min per
-user), `haproxy-action` (30/min), `haproxy-apply` (10/min).
+user; measured one-tab traffic stays well below, two tabs fit), `haproxy-action`
+(120/min: the bulk UI sends one request per server and 30/min would block a
+realistic selection; a batch endpoint can lower this later), `haproxy-apply`
+(10/min).
 
 | Method / path | Role | Purpose |
 |---|---|---|
@@ -705,7 +708,7 @@ refine with a CR after phase 0.
 | Certificates | read-only inventory + upload/replace/delete in scope; combined PEM write-only, no key storage; `ServerAdmin` |
 | Userlists | masked read; raw write-only password fields; no structured userlist writes |
 | Data Plane API passwords | `SystemAdmin` only, same rule as SSH credentials; `ServerAdmin` can test/use but not view or rotate |
-| Transport | `Direct`, `SshForward` and `DesktopRelay` from phase 1 |
+| Transport | `Direct` and `SshForward` from phase 1; `DesktopRelay` removed from validation, select and frontend types until a real workstation-only case exists. A legacy DB value is shown as unsupported and never breaks the runners. |
 | Discovery | hourly + manual "Rileva ora"; monitoring starts only after the user opts in; choice changeable later |
 | Monitoring opt-in | default `Undecided` and no collector; server detail + "Rilevati" tab + instance toggle; prompted once, never auto-enabled |
 | Metrics | 5 s live/1 h, 1-minute/7 d, 5-minute/90 d configurable; core subset of the 66 native fields |
