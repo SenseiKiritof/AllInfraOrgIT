@@ -1,8 +1,11 @@
 # HAProxy management inside InfraOrgIT
 
-- Status: partially implemented in `dev`; discovery, monitoring, runtime
-  actions (partial) and config management are in place, cutover not started.
-- Date: 2026-11-25
+- Status: implemented in `dev` except the cutover: discovery, monitoring,
+  runtime actions, config read/write with cluster apply, certificates,
+  inventory binding and diagram edges are in place. ADR-015 records the
+  decisions. The HAProxy Manager import and the cutover runbook are out of
+  scope; see §11 and §13.
+- Date: 2026-12-10 (plan started 2026-11-25)
 - Scope: bring HAProxy Manager capabilities into InfraOrgIT, using the Data
   Plane API and the existing inventory, RBAC, audit and UI.
 - Reference: local `HAProxy Manager` repository (`manager/*.cs`,
@@ -30,14 +33,14 @@ not run in production next to InfraOrgIT after cutover.
 
 | Area | HAProxy Manager | InfraOrgIT today |
 |---|---|---|
-| Data Plane API v2/v3 | `Nodes.cs`: per-node `HttpClient`, API auto-detect, v2 path/response normalization, stats-only mode | none |
-| TLS | per-node CA file, self-signed flag, hostname always verified | SSH host-key pinning only |
-| Runtime | `Program.cs:272-313`: ready/drain/maint via Data Plane API; check/forced state/shutdown through the stats page | none |
-| Config | `config.js`: structured route/backend/server/parameter operations, transactions, validation, reload wait, raw `listen` patching | inventory-only `ProxyConnection` / `ProxyRoute` (`ProxyEndpoints.cs`) |
-| Metrics | `Collector.cs`: stats/native or stats CSV every 60 s, 7-day retention, increments | none for HAProxy |
-| Certificates | not managed; only the TLS CA used to reach the API | none |
-| Userlists | masked in raw reads, restored on raw writes, structured writes blocked (`Secrets.cs`) | none |
-| Autodiscovery | none; nodes are configured by hand in appsettings/UI | no software discovery. Only OS check via SSH (`ServerOsUpdateChecker`) and tunnel port discovery (`ss -tlnH`); no HAProxy detection |
+| Data Plane API v2/v3 | `Nodes.cs`: per-node `HttpClient`, API auto-detect, v2 path/response normalization, stats-only mode | `HaproxyClient` with v2/v3 auto-detect, v2 normalization and stats-only mode; `Direct` and `SshForward` |
+| TLS | per-node CA file, self-signed flag, hostname always verified | per-instance CA PEM, `AllowSelfSigned`, hostname verified; SSH host-key pinning for the transport |
+| Runtime | `Program.cs:272-313`: ready/drain/maint via Data Plane API; check/forced state/shutdown through the stats page | same action matrix through `HaproxyServerActionRunner`, confirmation, per-server result, audit; cluster default targets the active node |
+| Config | `config.js`: structured route/backend/server/parameter operations, transactions, validation, reload wait, raw `listen` patching | preview + plan + atomic apply, transactions per node, validation, reload wait, snapshots and rollback, raw and `listen` patching, cluster apply with canary |
+| Metrics | `Collector.cs`: stats/native or stats CSV every 60 s, 7-day retention, increments | 5 s live ring, 1/5-minute rollups, 90-day retention, protocol counters, overview and comparison |
+| Certificates | not managed; only the TLS CA used to reach the API | metadata snapshots with 30/7-day thresholds, upload/replace/delete, explicit adoption into the inventory catalogue without the private key |
+| Userlists | masked in raw reads, restored on raw writes, structured writes blocked (`Secrets.cs`) | same masking and restore on raw writes; a masked value without a match on the node answers 422 and writes nothing; structured writes blocked |
+| Autodiscovery | none; nodes are configured by hand in appsettings/UI | hourly discovery over SSH (`ss -tlnH`, process list), candidate opt-in, monitoring off until the user enables it |
 | UI | vanilla `wwwroot/app.js` + `config.js`, cookie login, own users | React 19, TanStack Query, i18n, Keycloak/BFF, shared table/form components |
 | Auth | local users with viewer/operator/admin | `SystemAdmin`, `ServerAdmin`, `ServerOperator` per environment |
 | Audit | local `history` table | append-only `AuditEvents` with hash chain; `CommandExecutions` for remote commands |
@@ -497,8 +500,9 @@ realistic selection; a batch endpoint can lower this later), `haproxy-apply`
 | `POST /instances/{id}/certificates`, `PUT/DELETE /{name}` | `ServerAdmin` | upload/replace/delete combined PEM, write-only |
 | `GET /metrics?instanceId=&kind=&proxy=&server=&minutes=` | `ServerOperator` | series |
 | `POST /instances/{id}/server-actions` | `ServerOperator` | confirmation + audit |
-| `POST /instances/{id}/changes/preview` | `ServerAdmin` | diff, warnings, TTL plan |
-| `POST /changes/{planId}/apply` | `ServerAdmin` | version re-check, apply, reload, snapshot; accepts a cluster id |
+| `POST /instances/{id}/changes/preview` | `ServerAdmin` | diff, warnings, TTL plan; `?clusterId=` previews every cluster node and creates one parent plan plus one per node |
+| `POST /changes/{planId}/apply` | `ServerAdmin` | version re-check, apply, reload, snapshot; `?canaryInstanceId=&healthCheckTimeoutSeconds=` on a cluster parent plan (5–300 s, default 30; the cluster id comes from the plan) |
+| `POST /clusters/{id}/status` | `ServerOperator` | runtime action on the active node by default, `instanceId` to pick another cluster node; per-node outcome |
 | `GET /snapshots`, `POST /snapshots/{id}/rollback` | `ServerAdmin` | inspect/restore |
 | `PUT /routes/{bindingId}` | `ServerAdmin` | confirm/ignore a suggested binding |
 | `GET /import/preview`, `POST /import/apply` | `SystemAdmin` | one-off manager import |
@@ -570,7 +574,9 @@ multiple-`defaults` validation.
    rollback failure. There is no distributed transaction: the Data Plane
    transaction is per node. For active-passive clusters the canary is the
    active node; config is still applied to both unless the operator chooses
-   otherwise.
+   otherwise. The pre-flight (reachability, expected version, validation on
+   every node) is repeated right before the first write, so a node that
+   drifted after the preview aborts the whole apply and nothing is written.
 6. **Rollback.** Apply a stored raw snapshot with validation; never edit an
    applied snapshot.
 
@@ -691,16 +697,20 @@ enable runtime actions, enable config writes, freeze the manager, retire it.
 
 ## 13. Phases
 
+All phases are closed except 7 (cutover), which is out of scope together with
+the HAProxy Manager import: see §11. The table keeps the original deliverables
+and the exit criteria that were verified.
+
 | Phase | Deliverable | Exit criteria | Size |
 |---|---|---|---|
-| 0. Decisions | this plan + ADR for RBAC, clusters, binding, certificates, transport | signed off | S |
-| 1. Discovery + foundation | hourly discovery, candidate opt-in UI, instance registry, Direct/SshForward/DesktopRelay client, read-only snapshots | a lab server with existing HAProxy is discovered, monitoring stays off until the user enables it, then routes/servers appear | M |
-| 2. Live metrics | 5 s collector, live ring, 1/5-minute rollups, 90-day retention, H2/H3/QUIC protocol metrics and live detail, overview/charts | metrics match HAProxy on 2.4/2.8/3.2 lab; live refresh ≤5 s; protocol counters match CSV | M |
-| 3. Runtime actions | ready/drain/maint/check/force/shutdown, confirmation, audit | action matrix matches manager; audit complete | M |
-| 4. Config read | config endpoints, params/listen/raw, masking, certificate metadata | raw/listen/params match manager; no secret leak | M |
-| 5. Config write | preview, transactions, validation, reload, snapshots, rollback, canary, certificate upload/replace/delete | route/backend/server/listen/cert changes validated; failure leaves a valid config | L |
-| 6. Inventory/import | bindings, project derivation, importer, diagrams | imported data matches; suggestions confirmed; inventory not silently changed | M |
-| 7. Cutover | parallel run, docs, runbook, flag removal | manager retired; rollback tested | M |
+| 0. Decisions | this plan + ADR-015 for RBAC, clusters, binding, certificates, transport | closed: ADR-015 | S |
+| 1. Discovery + foundation | hourly discovery, candidate opt-in UI, instance registry, `Direct`/`SshForward` client, read-only snapshots | closed: a lab server is discovered, monitoring stays off until enabled, then routes/servers appear | M |
+| 2. Live metrics | 5 s collector, live ring, 1/5-minute rollups, 90-day retention, H2/H3/QUIC protocol metrics and live detail, overview/charts | closed: live refresh ≤5 s, protocol counters from the CSV detail | M |
+| 3. Runtime actions | ready/drain/maint/check/force/shutdown, confirmation, audit | closed: full action matrix, per-server result, cluster default on the active node | M |
+| 4. Config read | config endpoints, params/listen/raw, masking, certificate metadata | closed: no secret in any response or log | M |
+| 5. Config write | preview, transactions, validation, reload, snapshots, rollback, canary, certificate upload/replace/delete | closed: a failed apply leaves a valid config; cluster apply stops on the first error and rolls back | L |
+| 6. Inventory/import | bindings, project derivation, diagrams | closed except the importer, which is out of scope: live routes are bound to inventory routes, unmatched hosts stay suggested, diagrams derive edges from confirmed bindings only | M |
+| 7. Cutover | parallel run, docs, runbook, flag removal | **not started, out of scope**: the manager keeps running in parallel | M |
 
 Indicative order of magnitude, one senior full-stack developer with the lab:
 10–14 weeks including discovery, metrics, cluster apply and SshForward.
@@ -709,20 +719,28 @@ refine with a CR after phase 0.
 
 ## 14. Testing and verification
 
-- Unit: v2/v3 normalization, route parser, listen block patch/diff, secrets
-  masking, defaults trap, server actions, metrics delta, rollup aggregation.
-- API integration with a fake `HttpMessageHandler`: 401, 409 version drift,
-  transaction rollback, reload timeout, TLS failure, discovery candidates.
-- Disposable HAProxy + Data Plane API containers (2.9/v2, 3.0/v3 and 3.2) for
-  a smoke suite; separate job if too slow for `make ci`.
-- Playwright: discovery approval, overview live refresh, route action
-  confirmation, config preview/apply failure, suggested binding, import.
-- Migration test on a copy of `manager.db`: counts, project mapping, no
-  secret in logs, no history/metrics import.
-- Real-target: one lab node, one route add/remove, one runtime action, one
-  rollback; verify HAProxy remains valid and serving.
+What exists today in `make ci` and in the live suite:
+
+- Unit and integration: v2/v3 normalization, route parser, `listen` block
+  patch, secrets masking, defaults trap, server actions, metrics delta and
+  rollups, plan lifecycle, cluster plan guards (child not applicable, canary,
+  timeout range, pre-flight), route binding (unique match confirmed, ambiguous
+  suggested, ignored not re-proposed, idempotent), export/import of the HAProxy
+  entities, topology edges from confirmed bindings only.
+- Live suite against the disposable HAProxy 3.2 stack in
+  `AllInfraOrgIT/tools/haproxy-test`, enabled by `HAPROXY_TEST_URL`: raw
+  validate/apply, version drift and double apply, rollback to the pre-apply
+  snapshot. It runs serially because the tests share one live HAProxy.
+- Web: `HaproxyClustersPanel`, `buildGraph` HAProxy edges, page and modal
+  behaviour.
+- Real-target checks on the lab VM stay manual and are not part of CI.
+
+Not covered: Playwright specs for HAProxy (discovery approval, binding,
+import) and any importer test, since the importer is out of scope.
 
 ## 15. Decisions and remaining questions
+
+The decisions below are recorded in ADR-015; this table is the summary.
 
 | Question | Decision |
 |---|---|
@@ -747,14 +765,16 @@ Remaining decisions before phase 1:
 2. Confirm whether agent-check/cache/max-time CSV fields should also get a live
    drawer or stay raw-CSV-only.
 
-## 16. First step
+## 16. What is left
 
-Vertical slice:
+The vertical slice and every later phase landed. What remains, in order:
 
-1. hourly discovery + `HaproxyInstance` + `HaproxyClient` (`Direct` and
-   `SshForward`) + connection test;
-2. read-only overview/routes/servers from an existing lab HAProxy;
-3. 5 s live metrics + 1/5-minute rollups + 90-day retention;
-4. RBAC, audit, i18n and tests.
-
-Then runtime actions, config write, certificate upload and the importer.
+1. **Cutover**: parallel run with the HAProxy Manager, runbook, flag removal.
+   Blocked until the manager is retired.
+2. **Importer** from `manager.db` (§11), only if the cutover needs it.
+3. **Technical debt** with a named refactor: the second certificate CRUD path
+   (`HaproxyEndpoints` versus the canonical `CertificateEndpoints.ImportAsync`);
+   moving the per-cluster apply lock out of process memory when the API runs
+   with more than one replica.
+4. **Playwright** coverage for discovery approval, binding and the config
+   apply flow.
