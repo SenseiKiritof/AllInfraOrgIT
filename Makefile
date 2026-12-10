@@ -1,7 +1,7 @@
 COMPOSE ?= docker compose -f ../InfraOrgITDocker/compose.yaml
 DOCKER_DIR ?= ../InfraOrgITDocker
 
-.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke legacy-dry-run release up-images check-env haproxy-test-up haproxy-test-down haproxy-test-verify haproxy-test-live
+.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke security-scan legacy-dry-run release up-images check-env haproxy-test-up haproxy-test-down haproxy-test-verify haproxy-test-live
 
 dev:
 	./scripts/dev.sh
@@ -44,6 +44,28 @@ security-smoke:
 	SECURITY_SMOKE_BASE_URL="$${SECURITY_SMOKE_BASE_URL:-https://localhost:8443}" \
 	SECURITY_SMOKE_INSECURE_TLS="$${SECURITY_SMOKE_INSECURE_TLS:-1}" \
 		./scripts/security-smoke.py
+
+# Scanner delle vulnerabilita'. Non gira in CI: pull delle immagini e download
+# del database Trivy richiedono rete, e i risultati vanno letti a mano.
+#   make security-scan          solo l'elenco HIGH/CRITICAL
+#   make security-scan SEVERITY=CRITICAL
+#   make security-scan IMAGES=0 salta Trivy e fa solo le dipendenze
+SEVERITY ?= HIGH,CRITICAL
+SCAN_IMAGES ?= ghcr.io/senseikiritof/infraorgit-api:0.15.0 ghcr.io/senseikiritof/infraorgit-web:0.15.0
+security-scan:
+	@command -v trivy >/dev/null || { echo "trivy non installato: brew install trivy"; exit 2; }
+	@echo "== dipendenze .NET =="
+	dotnet list ../InfraOrgITApi/InfraOrgIt.slnx package --vulnerable --include-transitive
+	@echo "== dipendenze Web =="
+	yarn --cwd ../InfraOrgITWeb audit --level $${SCAN_AUDIT_LEVEL:-high}
+ifeq ($(IMAGES),0)
+	@echo "== immagini: saltate (IMAGES=0) =="
+else
+	@for image in $(SCAN_IMAGES); do \
+		echo "== $$image =="; \
+		trivy image --scanners vuln --severity $(SEVERITY) --ignore-unfixed --quiet "$$image" || exit 1; \
+	done
+endif
 
 restore:
 	./scripts/restore.sh $(BACKUP_DIR)
