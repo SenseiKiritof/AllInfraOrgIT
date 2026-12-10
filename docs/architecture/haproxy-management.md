@@ -535,7 +535,9 @@ Port `NodeConnection` / `NodeClient` from `manager/Nodes.cs` into
   `ISshSession.OpenForwardAsync(apiHost, apiPort)`, keeps the SSH session alive
   per instance, disposes it on removal/shutdown; hostname verification still
   uses the `BaseUrl` certificate name;
-- `DesktopRelay` (if enabled): same handler shape over the desktop relay;
+- `DesktopRelay`: not implemented, deferred until a real workstation-only case
+  exists (see §15); a legacy value is shown as unsupported and never breaks the
+  client;
 - Basic auth, no automatic redirects (stats uses 303 with credentials in the
   URL);
 - explicit CA chain or self-signed flag; hostname always verified;
@@ -680,16 +682,19 @@ enable runtime actions, enable config writes, freeze the manager, retire it.
     the HAProxy node. Reuse `ISshConnector.ConnectAsync` +
     `ISshSession.OpenForwardAsync` and a persistent SSH session per instance;
     `SocketsHttpHandler.ConnectCallback` returns the forwarded stream.
-  - `DesktopRelay`: implemented together with `SshForward` for a node
-    reachable exclusively from the workstation; reuse the existing desktop
-    tunnel relay. The browser still talks only to the API.
+  - `DesktopRelay`: **not implemented**. It is deferred until a real case
+    exists where a node is reachable only from a workstation; the browser
+    would keep talking only to the API through the existing desktop relay.
+    See §15.
 - Local mode: the standalone API sidecar runs the same module, does local SSH
   discovery, uses `Direct` or `SshForward` and stores credentials in the local
   encrypted store. Metrics go to SQLite while the app is open. The 90-day
   default applies; local retention is configurable because SQLite grows
   faster.
-- If only the workstation can reach a proxy, local mode works; server mode
-  uses `SshForward` when the API can SSH, otherwise `DesktopRelay`.
+- If only the workstation can reach a proxy, local mode works. In server mode
+  the API manages the proxy only through `SshForward`: when the API cannot SSH
+  to the node, that node is not manageable from server mode and local mode is
+  the only option.
 - A `stats`-only instance works without Data Plane API: overview and server
   actions from CSV/stats, no config writes.
 - Local mode has no central metrics collector when the app is closed; document
@@ -713,9 +718,10 @@ and the exit criteria that were verified.
 | 7. Cutover | parallel run, docs, runbook, flag removal | **not started, out of scope**: the manager keeps running in parallel | M |
 
 Indicative order of magnitude, one senior full-stack developer with the lab:
-10–14 weeks including discovery, metrics, cluster apply and SshForward.
-DesktopRelay or an HAProxy version outside the lab adds 30–50%. Not a quote;
-refine with a CR after phase 0.
+10–14 weeks including discovery, metrics, cluster apply and SshForward. An
+HAProxy version outside the lab adds 30–50%. `DesktopRelay` is not part of this
+estimate because it is deferred (§12, §15). Not a quote; refine with a CR after
+phase 0.
 
 ## 14. Testing and verification
 
@@ -752,7 +758,7 @@ The decisions below are recorded in ADR-015; this table is the summary.
 | Certificates | read-only inventory + upload/replace/delete in scope; combined PEM write-only, no key storage; `ServerAdmin` |
 | Userlists | masked read; raw write-only password fields; no structured userlist writes |
 | Data Plane API passwords | `SystemAdmin` only, same rule as SSH credentials; `ServerAdmin` can test/use but not view or rotate |
-| Transport | `Direct` and `SshForward` from phase 1; `DesktopRelay` removed from validation, select and frontend types until a real workstation-only case exists. A legacy DB value is shown as unsupported and never breaks the runners. |
+| Transport | `Direct` and `SshForward` from phase 1. `DesktopRelay` is **deferred**, not implemented: it stays in the schema (`Transport` value, §4) but is out of validation, instance select and frontend types until a real workstation-only case exists. Without it, server mode manages a node only when the API can SSH to it; otherwise local mode is the only path. A legacy DB value is shown as unsupported and never breaks the runners. |
 | Discovery | hourly + manual "Rileva ora"; monitoring starts only after the user opts in; choice changeable later |
 | Monitoring opt-in | default `Undecided` and no collector; server detail + "Rilevati" tab + instance toggle; prompted once, never auto-enabled |
 | Metrics | 5 s live/1 h, 1-minute/7 d, 5-minute/90 d configurable; core subset of the 66 native fields |

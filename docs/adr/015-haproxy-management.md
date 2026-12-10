@@ -26,10 +26,12 @@ Three forces collide:
 ## Decision
 
 **Transport.** `HaproxyInstance.Transport` accepts `Direct` and `SshForward`.
-`DesktopRelay` is out of validation, out of the instance select and out of the
-frontend types: a legacy database value is shown as unsupported and never
-breaks the runners. The column stays, the feature does not ship until a real
-workstation-only case exists.
+`DesktopRelay` is **deferred, not implemented**: it stays as a schema value but
+is out of validation, out of the instance select and out of the frontend types,
+until a real case exists where a node is reachable only from a workstation. A
+legacy database value is shown as unsupported and never breaks the runners.
+Consequence: in server mode the API manages a node only when it can SSH to it;
+when it cannot, local mode is the only path.
 
 **RBAC.** Reads require `ServerOperator` on the environment of the instance
 server; `ServerAdmin` is required for raw configuration and every write
@@ -114,6 +116,9 @@ history and no metrics: the append-only hash chain cannot absorb foreign rows.
 - The in-memory cluster lock is a known ceiling: with more than one API replica
   it must move to the database or a distributed lock. Documented in code with a
   `shortcut:` comment.
+- A proxy the API cannot reach over SSH is not manageable from server mode:
+  until `DesktopRelay` ships, local mode is the workaround, with no central
+  collector while the app is closed.
 - Diagram edges require the web client to build them; an API consumer does not
   get them persisted, which is intentional.
 - Unmatched hosts accumulate as `Suggested` bindings until someone decides;
