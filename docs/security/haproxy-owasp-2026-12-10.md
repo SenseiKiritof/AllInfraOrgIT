@@ -6,7 +6,7 @@
 | **Target** | Chiusura dei residui dei report 2026-11-25 e 2026-12-08 su HAProxy |
 | **Scope** | `InfraOrgITApi`, `InfraOrgITWeb`, `InfraOrgITDocker` al commit `dev` `d8be4d9` / `7d2bcd6` / `e4b6d43` |
 | **Method** | OWASP Top 10 2021: revisione del codice, unit e integration test, `dotnet list package --vulnerable`, `yarn audit`, Trivy sulle immagini, `make security-smoke` |
-| **Status** | OW-03 chiuso; un'immagine aggiornata adottata; tre residui upstream documentati; digest MySQL **non** adottato |
+| **Status** | OW-03 chiuso; un'immagine aggiornata adottata; smoke PASS (15/15, 1 SKIP voluto); tre residui upstream documentati; digest MySQL **non** adottato |
 
 ## 1. Esito per punto del piano P14
 
@@ -117,10 +117,49 @@ dopo P13 con due token usa e getta (`MCP_TOKEN` con `mcp:read`,
 `MCP_OPERATE_TOKEN` con `mcp:operate` e `tunnels:operate`) contro lo stack su
 `https://localhost:8443`.
 
-Stato: il target è pronto (`Makefile`, sezione `security-smoke`). L'esecuzione
-richiede i token, che l'utente crea e usa dal proprio terminale.
+Eseguito dall'utente il 2026-12-10 contro lo stack `infraorgit-deploy` su
+`https://localhost:8443` con le immagini `p14-smoke` costruite da questo branch.
+Due token usa e getta, revocati a fine prova.
 
-> **Esito dello smoke**: da incollare dall'utente.
+```
+result: PASS (15 passed, 0 failed, 1 skipped)
+
+PASS unauthenticated POST /mcp -> 401
+PASS unauthenticated GET /api/servers -> 401
+PASS unauthenticated GET /api/tunnels/targets -> 401
+PASS unauthenticated GET /api/audit-events -> 401
+PASS oauth protected-resource is public: 200, public JSON
+PASS oauth metadata advertises resource, server and scopes: scopes=mcp:read,mcp:operate
+PASS mcp 401 challenge points to metadata
+PASS read token can call tools/list: 24 tools
+PASS read token cannot call an action tool: Serve lo scope mcp:operate
+PASS operate token without grant is denied the action: agent_approval_required
+PASS tunnels targets with tunnel token: 200, allowlisted fields, 26 targets
+PASS tunnels targets with read-only token -> 403
+PASS audit-events with non-admin token -> denied: 401 (bearer rifiutato prima del controllo admin)
+PASS security headers present: nosniff, no-referrer
+PASS CORS does not allow an arbitrary origin
+SKIP mcp rate limit burst -> 429: disattivato di default (SECURITY_SMOKE_RATE_REQUESTS non impostato)
+```
+
+Letture:
+
+- i controlli di autenticazione tengono su tutti gli endpoint sensibili, incluso
+  l'audit (`401` prima ancora del controllo di ruolo);
+- la catena MCP è coerente con ADR-014: `mcp:read` basta per `tools/list`, non
+  per un'azione; un token `mcp:operate` senza agente approvato viene fermato con
+  `agent_approval_required`, quindi lo scope da solo non autorizza;
+- i tunnel espongono solo i campi in allowlist con un token abilitato e
+  rispondono `403` con un token di sola lettura;
+- header di sicurezza e CORS come attesi.
+
+Un primo giro ha prodotto tre `401` sul token di lettura: era un token non
+valido inserito a mano, non un difetto del codice. Ripetuto con un token nuovo,
+tutti i controlli sono passati.
+
+Lo `SKIP` è voluto: il burst di rate-limit richiede
+`SECURITY_SMOKE_RATE_REQUESTS` e consuma budget del token, quindi resta fuori
+dall'esecuzione standard.
 
 ## 4. Target `make security-scan`
 
@@ -137,7 +176,21 @@ Esegue `dotnet list package --vulnerable --include-transitive`,
 `yarn audit --level high` e Trivy `--scanners vuln --severity … --ignore-unfixed`
 sulle immagini indicate. Esce con errore se Trivy non è installato.
 
-## 5. Cosa resta aperto
+## 5. Effetto previsto al primo refresh: binding auto-confermati
+
+Il primo refresh di un'istanza HAProxy dopo il deploy di questa versione esegue
+il reconciler del binding (P8) e **crea le righe `HaproxyRouteBindings`**: un
+match univoco per virtual host e porta viene confermato automaticamente
+(`Status=Confirmed`, `DecidedBy=auto`), gli ambigui restano `Suggested` in attesa
+di una decisione, e un accoppiamento già ignorato non viene riproposto.
+
+È il comportamento previsto, non un errore e non una scrittura sull'inventario:
+il reconciler non crea né modifica `ProxyRoute`, `ProxyConnection` o deployment.
+Su un'installazione con molte istanze il primo refresh dopo il deploy popola
+quindi la tabella dei binding in blocco; le righe `Suggested` sono quelle da
+esaminare nel dettaglio server.
+
+## 6. Cosa resta aperto
 
 | Voce | Titolare | Note |
 |---|---|---|
@@ -145,7 +198,7 @@ sulle immagini indicate. Esce con errore se Trivy non è installato.
 | Caddy CVE-2026-78661 | upstream Caddy | attende release con `x/net ≥ 0.62.0` |
 | Keycloak Guava CVE-2026-102554 | upstream Keycloak | 26.8.2 è l'ultima; corretto in Guava 33.7.2 |
 | MySQL `certifi` + `gosu` | upstream MySQL | digest candidato non adottato per questo |
-| `make security-smoke` | utente | richiede i token |
+| `make security-smoke` | utente | eseguito il 2026-12-10: 15 PASS, 1 SKIP voluto |
 
 Nessuna scrittura è stata eseguita sulle VM gestite: tutte le verifiche sono
 girate sullo stack Docker locale o sulle immagini.
