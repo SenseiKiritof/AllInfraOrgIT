@@ -286,17 +286,41 @@ truncation below are the effective bounds:
 
 | Tool / endpoint | Cap |
 |---|---|
-| `list_servers`, `list_providers`, `list_applications` | `limit` clamped 1-200, default 50 |
-| `list_deployments`, `list_reachability_tests` | `limit` clamped 1-200, default 100 |
+| `list_servers`, `list_providers`, `list_applications` | `limit` clamped 1-200, default 50; `offset` clamped to >= 0 |
+| `list_deployments`, `list_reachability_tests` | `limit` clamped 1-200, default 100; `offset` clamped to >= 0 |
+| `list_haproxy_instances`, `list_haproxy_routes`, `list_haproxy_servers`, `list_haproxy_certificates` | `limit` clamped 1-200, default 50; `offset` clamped to >= 0 |
+| `get_haproxy_metrics` | `limit` 1-500, default 100; `minutes` 1-1440, default 60 |
 | `get_topology` | `maxServers` 1-1000, default 100; a larger topology is rejected with `too_large` |
-| `list_executions` | `limit` 1-100, default 50; each `output` truncated to 4000 chars |
+| `list_executions` | `limit` 1-100, default 50; each `output` truncated to 4000 chars; `offset` clamped to >= 0 |
 | `run_application_action`, `run_server_action` | `output` truncated to 4000 chars |
 | `GET /api/tunnels/sessions` | 200 rows |
 | `GET /api/audit-events` | `pageSize` max 200 |
 | Audit `DetailJson` | 4096 chars |
 
+Every list also accepts `offset`. It is clamped to `>= 0`, skipped before the
+`limit` is applied, and an offset past the end returns an empty page rather
+than an error. The lists sort on a unique key (the business key plus `id`), so
+two consecutive `Skip`/`Take` calls cannot revisit or skip a row; the response
+still carries no total.
+
 Clients should also cap what they render and page large inventories. Do not
 raise a limit to work around a slow client; add a narrower query.
+
+### Tool annotations and structured content
+
+Each read tool advertises `readOnlyHint: true` and returns its payload both as
+a `text` block and as `structuredContent`, with the same JSON in both. The
+text block is kept for clients that ignore structured content, so a client must
+not treat the presence of `structuredContent` as a privilege change: the
+authorization is the token scope plus, for action tools, the approved agent and
+the environment operator right.
+
+Action tools advertise `readOnlyHint: false`. Only
+`run_application_action`, `run_server_action` and
+`set_haproxy_server_state` set `destructiveHint: true`;
+`run_reachability_tests` and the two agent tools set it to `false`. A client
+that gates on annotations must therefore require `confirm=true` on
+`readOnlyHint: false`, not on `destructiveHint` alone.
 
 ## 8. 429 and load test procedure
 
