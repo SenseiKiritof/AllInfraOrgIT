@@ -6,12 +6,14 @@ mkdir -p /etc/haproxy/certs /etc/haproxy/maps /etc/haproxy/ssl \
     /run/haproxy /var/lib/dataplaneapi/transactions \
     /var/lib/dataplaneapi/backups
 
-if [ ! -f /etc/haproxy/certs/onestep.pem ]; then
+# The certificate lives in the directory the Data Plane API manages, so the
+# storage endpoints can replace the file the fixture actually serves.
+if [ ! -f /etc/haproxy/ssl/onestep.pem ]; then
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
         -subj "/CN=onestep.example" \
         -keyout /tmp/onestep.key -out /tmp/onestep.crt >/dev/null 2>&1
-    cat /tmp/onestep.key /tmp/onestep.crt > /etc/haproxy/certs/onestep.pem
-    chmod 600 /etc/haproxy/certs/onestep.pem
+    cat /tmp/onestep.key /tmp/onestep.crt > /etc/haproxy/ssl/onestep.pem
+    chmod 600 /etc/haproxy/ssl/onestep.pem
     rm -f /tmp/onestep.key /tmp/onestep.crt
 fi
 

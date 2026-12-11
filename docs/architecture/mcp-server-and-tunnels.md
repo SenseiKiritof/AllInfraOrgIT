@@ -81,6 +81,7 @@ Action tools in a second phase, reusing the existing guarded services:
 |---|---|---|
 | `reachability.run` | `ServerOperator` on the target environment | rate limit, explicit `confirm: true` |
 | `actions.run` | `ServerOperator` on the target environment | confirmation, idempotency key, existing redaction |
+| `set_haproxy_server_state` | `ServerOperator` on the target environment, plus the agent's `haproxy.server-state` permission | confirmation, runtime server state only |
 | `tunnels.*` | `ServerOperator` / `ServerAdmin` | see section 4 |
 
 No create/update/delete tools in v1. No raw shell: `commands` would be a
@@ -106,9 +107,9 @@ this application") without adding new permissions.
 - Map the token to `Users.Username` (`preferred_username`) and build a
   `ClaimsPrincipal` the existing `EnvironmentAccessService` accepts. No new
   permission model.
-- Tool visibility is filtered per caller (an operator does not see tools they
-  cannot run), but the call always re-checks: list filtering is UX, not
-  security.
+- Tools are registered from the assembly with `WithToolsFromAssembly`, so the
+  list is the same for every caller; there is no per-caller tool filter. Every
+  tool re-checks scope and environment rights at call time.
 - Scopes are coarse (`mcp:read`, `mcp:operate`); environment-level rights stay
   in the database.
 - Per-client rate limits: e.g. 60 read calls/minute, 10 action calls/minute,
@@ -328,7 +329,7 @@ the SSH-command log and is not reshaped.
   token authentication and read-only tools: `list_servers`, `get_server`,
   `list_providers`, `list_applications`, `get_application`, `list_projects`,
   `get_project`, `list_deployments`, `list_reachability_tests`,
-  `list_server_actions`, `get_topology`, `list_executions` (SystemAdmin).
+  `list_server_actions`, `list_application_actions`, `get_topology`, `list_executions` (SystemAdmin).
   The inventory read tools
   return all environments under the D7 read model, not a per-environment
   subset.
@@ -346,8 +347,9 @@ the SSH-command log and is not reshaped.
   read-write by choice. Action tools additionally require an approved
   `McpAgent`.
 - Caddy routes `/mcp*` and the discovery path to the API.
-- Action tools `run_reachability_tests`, `run_application_action` and
-  `run_server_action` (global actions available on every server):
+- Action tools `run_reachability_tests`, `run_application_action`,
+  `run_server_action` (global actions available on every server) and
+  `set_haproxy_server_state` (HAProxy ready/drain/maint/check/forced state):
   require `mcp:operate`, an approved `McpAgent` with the individual permission
   (or a legacy user/group `McpGrant`), and `ServerOperator`/`ServerAdmin`;
   `confirm=true` is mandatory; results and denials are audited. There is no

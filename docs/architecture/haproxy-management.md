@@ -1,7 +1,11 @@
 # HAProxy management inside InfraOrgIT
 
-- Status: draft plan, not implemented
-- Date: 2026-11-25
+- Status: implemented in `dev` except the cutover: discovery, monitoring,
+  runtime actions, config read/write with cluster apply, certificates,
+  inventory binding and diagram edges are in place. ADR-015 records the
+  decisions. The HAProxy Manager import and the cutover runbook are out of
+  scope; see §11 and §13.
+- Date: 2026-12-10 (plan started 2026-11-25)
 - Scope: bring HAProxy Manager capabilities into InfraOrgIT, using the Data
   Plane API and the existing inventory, RBAC, audit and UI.
 - Reference: local `HAProxy Manager` repository (`manager/*.cs`,
@@ -29,14 +33,14 @@ not run in production next to InfraOrgIT after cutover.
 
 | Area | HAProxy Manager | InfraOrgIT today |
 |---|---|---|
-| Data Plane API v2/v3 | `Nodes.cs`: per-node `HttpClient`, API auto-detect, v2 path/response normalization, stats-only mode | none |
-| TLS | per-node CA file, self-signed flag, hostname always verified | SSH host-key pinning only |
-| Runtime | `Program.cs:272-313`: ready/drain/maint via Data Plane API; check/forced state/shutdown through the stats page | none |
-| Config | `config.js`: structured route/backend/server/parameter operations, transactions, validation, reload wait, raw `listen` patching | inventory-only `ProxyConnection` / `ProxyRoute` (`ProxyEndpoints.cs`) |
-| Metrics | `Collector.cs`: stats/native or stats CSV every 60 s, 7-day retention, increments | none for HAProxy |
-| Certificates | not managed; only the TLS CA used to reach the API | none |
-| Userlists | masked in raw reads, restored on raw writes, structured writes blocked (`Secrets.cs`) | none |
-| Autodiscovery | none; nodes are configured by hand in appsettings/UI | no software discovery. Only OS check via SSH (`ServerOsUpdateChecker`) and tunnel port discovery (`ss -tlnH`); no HAProxy detection |
+| Data Plane API v2/v3 | `Nodes.cs`: per-node `HttpClient`, API auto-detect, v2 path/response normalization, stats-only mode | `HaproxyClient` with v2/v3 auto-detect, v2 normalization and stats-only mode; `Direct` and `SshForward` |
+| TLS | per-node CA file, self-signed flag, hostname always verified | per-instance CA PEM, `AllowSelfSigned`, hostname verified; SSH host-key pinning for the transport |
+| Runtime | `Program.cs:272-313`: ready/drain/maint via Data Plane API; check/forced state/shutdown through the stats page | same action matrix through `HaproxyServerActionRunner`, confirmation, per-server result, audit; cluster default targets the active node |
+| Config | `config.js`: structured route/backend/server/parameter operations, transactions, validation, reload wait, raw `listen` patching | preview + plan + atomic apply, transactions per node, validation, reload wait, snapshots and rollback, raw and `listen` patching, cluster apply with canary |
+| Metrics | `Collector.cs`: stats/native or stats CSV every 60 s, 7-day retention, increments | 5 s live ring, 1/5-minute rollups, 90-day retention, protocol counters, overview and comparison |
+| Certificates | not managed; only the TLS CA used to reach the API | metadata snapshots with 30/7-day thresholds, upload/replace/delete, explicit adoption into the inventory catalogue without the private key |
+| Userlists | masked in raw reads, restored on raw writes, structured writes blocked (`Secrets.cs`) | same masking and restore on raw writes; a masked value without a match on the node answers 422 and writes nothing; structured writes blocked |
+| Autodiscovery | none; nodes are configured by hand in appsettings/UI | hourly discovery over SSH (`ss -tlnH`, process list), candidate opt-in, monitoring off until the user enables it |
 | UI | vanilla `wwwroot/app.js` + `config.js`, cookie login, own users | React 19, TanStack Query, i18n, Keycloak/BFF, shared table/form components |
 | Auth | local users with viewer/operator/admin | `SystemAdmin`, `ServerAdmin`, `ServerOperator` per environment |
 | Audit | local `history` table | append-only `AuditEvents` with hash chain; `CommandExecutions` for remote commands |
@@ -300,6 +304,12 @@ Measured on the lab (HAProxy 2.8.30, Data Plane API 3.0.28):
 | Data Plane API `GET /services/haproxy/runtime/info` | **58 process fields** | version, uptime, connections, SSL, tasks, memory, threads |
 | Data Plane API `GET /info` | API build/version only | not a metric source |
 
+Runtime actions, verified on Data Plane API 3.2.20: the runtime server endpoint
+exposes only `admin_state` (`ready`, `drain`, `maint`). Check on/off, forced
+state (up/nolb/down) and session shutdown have no Data Plane equivalent and go
+through the stats page (`POST /stats` with `st=DONE` in the redirect), so they
+require `StatsBaseUrl`.
+
 Native fields by area:
 
 - traffic/sessions: `stot`, `req_tot`, `rate`, `rate_max`, `req_rate`,
@@ -447,6 +457,8 @@ global read grant:
 | See instance candidates and their server | `ServerAdmin` on the environment (discovery is automatic; approval is admin) |
 | Read overview, routes, servers, metrics, certificate metadata | `ServerOperator` on the instance's environment |
 | Runtime actions (ready/drain/maint/check/force/shutdown) | `ServerOperator` |
+| MCP read tools (overview, routes, servers, metrics, certificates) | `ServerOperator` on the instance's environment; results filtered per environment |
+| MCP `set_haproxy_server_state` | `ServerOperator` on the instance's environment plus the agent's `haproxy.server-state` permission |
 | Config write, preview/apply/rollback, route binding | `ServerAdmin` |
 | Raw config read | `ServerAdmin` (may expose backend addresses and ACL names) |
 | Instance endpoint/CA/API version/MonitoringChoice | `ServerAdmin` on the linked environment |
@@ -466,7 +478,10 @@ and result; never a password or private key.
 
 All endpoints are under `/api/haproxy`, require the normal session/CSRF, and
 return problem details. New rate-limit policies: `haproxy-read` (120/min per
-user), `haproxy-action` (30/min), `haproxy-apply` (10/min).
+user; measured one-tab traffic stays well below, two tabs fit), `haproxy-action`
+(120/min: the bulk UI sends one request per server and 30/min would block a
+realistic selection; a batch endpoint can lower this later), `haproxy-apply`
+(10/min).
 
 | Method / path | Role | Purpose |
 |---|---|---|
@@ -485,11 +500,29 @@ user), `haproxy-action` (30/min), `haproxy-apply` (10/min).
 | `POST /instances/{id}/certificates`, `PUT/DELETE /{name}` | `ServerAdmin` | upload/replace/delete combined PEM, write-only |
 | `GET /metrics?instanceId=&kind=&proxy=&server=&minutes=` | `ServerOperator` | series |
 | `POST /instances/{id}/server-actions` | `ServerOperator` | confirmation + audit |
-| `POST /instances/{id}/changes/preview` | `ServerAdmin` | diff, warnings, TTL plan |
-| `POST /changes/{planId}/apply` | `ServerAdmin` | version re-check, apply, reload, snapshot; accepts a cluster id |
+| `POST /instances/{id}/changes/preview` | `ServerAdmin` | diff, warnings, TTL plan; `?clusterId=` previews every cluster node and creates one parent plan plus one per node |
+| `POST /changes/{planId}/apply` | `ServerAdmin` | version re-check, apply, reload, snapshot; `?canaryInstanceId=&healthCheckTimeoutSeconds=` on a cluster parent plan (5–300 s, default 30; the cluster id comes from the plan) |
+| `POST /clusters/{id}/status` | `ServerOperator` | runtime action on the active node by default, `instanceId` to pick another cluster node; per-node outcome |
 | `GET /snapshots`, `POST /snapshots/{id}/rollback` | `ServerAdmin` | inspect/restore |
 | `PUT /routes/{bindingId}` | `ServerAdmin` | confirm/ignore a suggested binding |
 | `GET /import/preview`, `POST /import/apply` | `SystemAdmin` | one-off manager import |
+
+### 6.1 MCP tools
+
+`/mcp` exposes HAProxy in two directions only:
+
+- read tools reuse the `/api/haproxy` snapshots (instances, overview, routes,
+  servers, metrics, certificate metadata) and are filtered per environment:
+  they return nothing for instances where the caller is not `ServerOperator`.
+- `set_haproxy_server_state` is an action tool over
+  `POST /instances/{id}/server-actions` (ready/drain/maint/check/forced state).
+  It requires `mcp:operate`, an approved `McpAgent` with the individual
+  `haproxy.server-state` permission and `ServerOperator` on the instance's
+  environment; `confirm=true` is mandatory and each call writes an audit row.
+
+No MCP tool reads or writes HAProxy configuration, certificates or credentials:
+config preview/apply/rollback and certificate upload/delete stay in the UI
+under `ServerAdmin`, and Data Plane API passwords never leave the API process.
 
 ## 7. Data Plane API client
 
@@ -502,7 +535,9 @@ Port `NodeConnection` / `NodeClient` from `manager/Nodes.cs` into
   `ISshSession.OpenForwardAsync(apiHost, apiPort)`, keeps the SSH session alive
   per instance, disposes it on removal/shutdown; hostname verification still
   uses the `BaseUrl` certificate name;
-- `DesktopRelay` (if enabled): same handler shape over the desktop relay;
+- `DesktopRelay`: not implemented, deferred until a real workstation-only case
+  exists (see §15); a legacy value is shown as unsupported and never breaks the
+  client;
 - Basic auth, no automatic redirects (stats uses 303 with credentials in the
   URL);
 - explicit CA chain or self-signed flag; hostname always verified;
@@ -541,7 +576,9 @@ multiple-`defaults` validation.
    rollback failure. There is no distributed transaction: the Data Plane
    transaction is per node. For active-passive clusters the canary is the
    active node; config is still applied to both unless the operator chooses
-   otherwise.
+   otherwise. The pre-flight (reachability, expected version, validation on
+   every node) is repeated right before the first write, so a node that
+   drifted after the preview aborts the whole apply and nothing is written.
 6. **Rollback.** Apply a stored raw snapshot with validation; never edit an
    applied snapshot.
 
@@ -645,16 +682,19 @@ enable runtime actions, enable config writes, freeze the manager, retire it.
     the HAProxy node. Reuse `ISshConnector.ConnectAsync` +
     `ISshSession.OpenForwardAsync` and a persistent SSH session per instance;
     `SocketsHttpHandler.ConnectCallback` returns the forwarded stream.
-  - `DesktopRelay`: implemented together with `SshForward` for a node
-    reachable exclusively from the workstation; reuse the existing desktop
-    tunnel relay. The browser still talks only to the API.
+  - `DesktopRelay`: **not implemented**. It is deferred until a real case
+    exists where a node is reachable only from a workstation; the browser
+    would keep talking only to the API through the existing desktop relay.
+    See §15.
 - Local mode: the standalone API sidecar runs the same module, does local SSH
   discovery, uses `Direct` or `SshForward` and stores credentials in the local
   encrypted store. Metrics go to SQLite while the app is open. The 90-day
   default applies; local retention is configurable because SQLite grows
   faster.
-- If only the workstation can reach a proxy, local mode works; server mode
-  uses `SshForward` when the API can SSH, otherwise `DesktopRelay`.
+- If only the workstation can reach a proxy, local mode works. In server mode
+  the API manages the proxy only through `SshForward`: when the API cannot SSH
+  to the node, that node is not manageable from server mode and local mode is
+  the only option.
 - A `stats`-only instance works without Data Plane API: overview and server
   actions from CSV/stats, no config writes.
 - Local mode has no central metrics collector when the app is closed; document
@@ -662,38 +702,51 @@ enable runtime actions, enable config writes, freeze the manager, retire it.
 
 ## 13. Phases
 
+All phases are closed except 7 (cutover), which is out of scope together with
+the HAProxy Manager import: see §11. The table keeps the original deliverables
+and the exit criteria that were verified.
+
 | Phase | Deliverable | Exit criteria | Size |
 |---|---|---|---|
-| 0. Decisions | this plan + ADR for RBAC, clusters, binding, certificates, transport | signed off | S |
-| 1. Discovery + foundation | hourly discovery, candidate opt-in UI, instance registry, Direct/SshForward/DesktopRelay client, read-only snapshots | a lab server with existing HAProxy is discovered, monitoring stays off until the user enables it, then routes/servers appear | M |
-| 2. Live metrics | 5 s collector, live ring, 1/5-minute rollups, 90-day retention, H2/H3/QUIC protocol metrics and live detail, overview/charts | metrics match HAProxy on 2.4/2.8/3.2 lab; live refresh ≤5 s; protocol counters match CSV | M |
-| 3. Runtime actions | ready/drain/maint/check/force/shutdown, confirmation, audit | action matrix matches manager; audit complete | M |
-| 4. Config read | config endpoints, params/listen/raw, masking, certificate metadata | raw/listen/params match manager; no secret leak | M |
-| 5. Config write | preview, transactions, validation, reload, snapshots, rollback, canary, certificate upload/replace/delete | route/backend/server/listen/cert changes validated; failure leaves a valid config | L |
-| 6. Inventory/import | bindings, project derivation, importer, diagrams | imported data matches; suggestions confirmed; inventory not silently changed | M |
-| 7. Cutover | parallel run, docs, runbook, flag removal | manager retired; rollback tested | M |
+| 0. Decisions | this plan + ADR-015 for RBAC, clusters, binding, certificates, transport | closed: ADR-015 | S |
+| 1. Discovery + foundation | hourly discovery, candidate opt-in UI, instance registry, `Direct`/`SshForward` client, read-only snapshots | closed: a lab server is discovered, monitoring stays off until enabled, then routes/servers appear | M |
+| 2. Live metrics | 5 s collector, live ring, 1/5-minute rollups, 90-day retention, H2/H3/QUIC protocol metrics and live detail, overview/charts | closed: live refresh ≤5 s, protocol counters from the CSV detail | M |
+| 3. Runtime actions | ready/drain/maint/check/force/shutdown, confirmation, audit | closed: full action matrix, per-server result, cluster default on the active node | M |
+| 4. Config read | config endpoints, params/listen/raw, masking, certificate metadata | closed: no secret in any response or log | M |
+| 5. Config write | preview, transactions, validation, reload, snapshots, rollback, canary, certificate upload/replace/delete | closed: a failed apply leaves a valid config; cluster apply stops on the first error and rolls back | L |
+| 6. Inventory/import | bindings, project derivation, diagrams | closed except the importer, which is out of scope: live routes are bound to inventory routes, unmatched hosts stay suggested, diagrams derive edges from confirmed bindings only | M |
+| 7. Cutover | parallel run, docs, runbook, flag removal | **not started, out of scope**: the manager keeps running in parallel | M |
 
 Indicative order of magnitude, one senior full-stack developer with the lab:
-10–14 weeks including discovery, metrics, cluster apply and SshForward.
-DesktopRelay or an HAProxy version outside the lab adds 30–50%. Not a quote;
-refine with a CR after phase 0.
+10–14 weeks including discovery, metrics, cluster apply and SshForward. An
+HAProxy version outside the lab adds 30–50%. `DesktopRelay` is not part of this
+estimate because it is deferred (§12, §15). Not a quote; refine with a CR after
+phase 0.
 
 ## 14. Testing and verification
 
-- Unit: v2/v3 normalization, route parser, listen block patch/diff, secrets
-  masking, defaults trap, server actions, metrics delta, rollup aggregation.
-- API integration with a fake `HttpMessageHandler`: 401, 409 version drift,
-  transaction rollback, reload timeout, TLS failure, discovery candidates.
-- Disposable HAProxy + Data Plane API containers (2.9/v2, 3.0/v3 and 3.2) for
-  a smoke suite; separate job if too slow for `make ci`.
-- Playwright: discovery approval, overview live refresh, route action
-  confirmation, config preview/apply failure, suggested binding, import.
-- Migration test on a copy of `manager.db`: counts, project mapping, no
-  secret in logs, no history/metrics import.
-- Real-target: one lab node, one route add/remove, one runtime action, one
-  rollback; verify HAProxy remains valid and serving.
+What exists today in `make ci` and in the live suite:
+
+- Unit and integration: v2/v3 normalization, route parser, `listen` block
+  patch, secrets masking, defaults trap, server actions, metrics delta and
+  rollups, plan lifecycle, cluster plan guards (child not applicable, canary,
+  timeout range, pre-flight), route binding (unique match confirmed, ambiguous
+  suggested, ignored not re-proposed, idempotent), export/import of the HAProxy
+  entities, topology edges from confirmed bindings only.
+- Live suite against the disposable HAProxy 3.2 stack in
+  `AllInfraOrgIT/tools/haproxy-test`, enabled by `HAPROXY_TEST_URL`: raw
+  validate/apply, version drift and double apply, rollback to the pre-apply
+  snapshot. It runs serially because the tests share one live HAProxy.
+- Web: `HaproxyClustersPanel`, `buildGraph` HAProxy edges, page and modal
+  behaviour.
+- Real-target checks on the lab VM stay manual and are not part of CI.
+
+Not covered: Playwright specs for HAProxy (discovery approval, binding,
+import) and any importer test, since the importer is out of scope.
 
 ## 15. Decisions and remaining questions
+
+The decisions below are recorded in ADR-015; this table is the summary.
 
 | Question | Decision |
 |---|---|
@@ -705,7 +758,7 @@ refine with a CR after phase 0.
 | Certificates | read-only inventory + upload/replace/delete in scope; combined PEM write-only, no key storage; `ServerAdmin` |
 | Userlists | masked read; raw write-only password fields; no structured userlist writes |
 | Data Plane API passwords | `SystemAdmin` only, same rule as SSH credentials; `ServerAdmin` can test/use but not view or rotate |
-| Transport | `Direct`, `SshForward` and `DesktopRelay` from phase 1 |
+| Transport | `Direct` and `SshForward` from phase 1. `DesktopRelay` is **deferred**, not implemented: it stays in the schema (`Transport` value, §4) but is out of validation, instance select and frontend types until a real workstation-only case exists. Without it, server mode manages a node only when the API can SSH to it; otherwise local mode is the only path. A legacy DB value is shown as unsupported and never breaks the runners. |
 | Discovery | hourly + manual "Rileva ora"; monitoring starts only after the user opts in; choice changeable later |
 | Monitoring opt-in | default `Undecided` and no collector; server detail + "Rilevati" tab + instance toggle; prompted once, never auto-enabled |
 | Metrics | 5 s live/1 h, 1-minute/7 d, 5-minute/90 d configurable; core subset of the 66 native fields |
@@ -718,14 +771,16 @@ Remaining decisions before phase 1:
 2. Confirm whether agent-check/cache/max-time CSV fields should also get a live
    drawer or stay raw-CSV-only.
 
-## 16. First step
+## 16. What is left
 
-Vertical slice:
+The vertical slice and every later phase landed. What remains, in order:
 
-1. hourly discovery + `HaproxyInstance` + `HaproxyClient` (`Direct` and
-   `SshForward`) + connection test;
-2. read-only overview/routes/servers from an existing lab HAProxy;
-3. 5 s live metrics + 1/5-minute rollups + 90-day retention;
-4. RBAC, audit, i18n and tests.
-
-Then runtime actions, config write, certificate upload and the importer.
+1. **Cutover**: parallel run with the HAProxy Manager, runbook, flag removal.
+   Blocked until the manager is retired.
+2. **Importer** from `manager.db` (§11), only if the cutover needs it.
+3. **Technical debt** with a named refactor: the second certificate CRUD path
+   (`HaproxyEndpoints` versus the canonical `CertificateEndpoints.ImportAsync`);
+   moving the per-cluster apply lock out of process memory when the API runs
+   with more than one replica.
+4. **Playwright** coverage for discovery approval, binding and the config
+   apply flow.

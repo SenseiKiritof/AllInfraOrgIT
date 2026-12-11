@@ -46,6 +46,22 @@ file keeps its three entries until the next `make release`, which adds
 `InfraOrgITDesktop`. Consumers only validate the JSON (`jq empty`) and read the
 SHAs they need; they must ignore unknown keys.
 
+### Resolving a commit from a published `versions.lock`
+
+A `versions.lock` committed on an older tag may name a Desktop commit that is no
+longer the tip of `main` or `dev`. Resolve it by SHA instead of by branch:
+
+```bash
+git -C InfraOrgITDesktop fetch origin <sha>
+git -C InfraOrgITDesktop checkout <sha>
+```
+
+GitHub serves any commit referenced by a pull request ref, so the fetch works
+even when no branch or tag points at it. Skip the checkout and use
+`git -C InfraOrgITDesktop show <sha>:electron/package.json` when only a file is
+needed. The desktop SHA pins the source; it is not deployed on the server, so a
+server rollout only needs the API, Web and Docker entries.
+
 ## Fast release after green PRs
 
 When every `dev -> main` pull request is green on the exact commits being
