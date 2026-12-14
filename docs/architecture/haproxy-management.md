@@ -587,7 +587,11 @@ multiple-`defaults` validation.
    unless the operator chooses otherwise. The pre-flight (reachability,
    expected version, validation on every node) is repeated right before the
    first write, so a node that drifted after the preview aborts the whole
-   apply and nothing is written.
+   apply and nothing is written. A cancellation, a timeout or an interrupted
+   request is a failure like any other, and when the commit outcome is unknown
+   (cancellation, timeout, or a node with no configuration version) the node is
+   restored without comparing versions: a redundant restore is recoverable,
+   new configuration left on a node is not.
 6. **Rollback.** Apply a stored raw snapshot with validation; never edit an
    applied snapshot.
 
