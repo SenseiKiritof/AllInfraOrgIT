@@ -496,6 +496,9 @@ realistic selection; a batch endpoint can lower this later), `haproxy-apply`
 | `GET /overview?range=` | `ServerOperator` | rollup chart series |
 | `GET /routes`, `GET /servers` | `ServerOperator` | live snapshots with filters |
 | `GET /instances/{id}/config` | `ServerAdmin` | frontends/backends/defaults/listen/raw, secrets masked |
+| `POST /instances/{id}/backends` | `ServerAdmin` | create a backend (`name`, `mode`, optional `balance`); 409 on an existing name |
+| `PUT /instances/{id}/backends/{backend}` | `ServerAdmin` | `mode` and optional `balance`; a null balance leaves the current one |
+| `DELETE /instances/{id}/backends/{backend}` | `ServerAdmin` | delete an unreferenced backend; 409 `backend_in_use` lists the frontends that still point at it |
 | `GET /instances/{id}/certificates` | `ServerOperator` | metadata only, expiry |
 | `POST /instances/{id}/certificates`, `PUT/DELETE /{name}` | `ServerAdmin` | upload/replace/delete combined PEM, write-only |
 | `GET /metrics?instanceId=&kind=&proxy=&server=&minutes=` | `ServerOperator` | series |
@@ -554,6 +557,21 @@ multiple-`defaults` validation.
 
 ## 8. Config change flow and multi-node
 
+0. **Backend CRUD outside the plan flow.** A backend can be created, edited
+   (`mode`, `balance`) and deleted directly, without a change plan: the
+   structured writes use one Data Plane transaction and wait for the reload.
+   A backend is born with no servers; they are added with the existing
+   `servers` endpoint. The delete is refused with `409 backend_in_use` while a
+   frontend still names it, either as `default_backend` or through a
+   `use_backend` rule (parsed ones and raw conditions alike); the message
+   carries the reference list. Other references (`track`, `table`) are left to
+   the Data Plane API commit and surface as the usual
+   `502 haproxy_config_failed`. Before a backend or server delete the current
+   raw configuration is stored as a `Pre-delete` snapshot, so the rollback goes
+   through `POST /snapshots/{id}/rollback`. `balance` accepts only the
+   parameterless algorithms: `roundrobin`, `static-rr`, `leastconn`, `first`,
+   `source`, `random`; a null value leaves the backend's current balance
+   untouched.
 1. **Preview.** Load current config, check `Configuration-Version`, build
    operations and a line diff for every selected instance, store a
    `HaproxyChangePlan` (5 min TTL). Warnings: multiple `defaults` without
@@ -572,13 +590,25 @@ multiple-`defaults` validation.
    canary node first, wait for reload and a health check (process running,
    stats endpoint answers); then apply the remaining nodes sequentially.
    Stop on the first failure; automatically attempt to roll back the nodes
-   already changed to their pre-change snapshots; report every node and any
-   rollback failure. There is no distributed transaction: the Data Plane
-   transaction is per node. For active-passive clusters the canary is the
-   active node; config is still applied to both unless the operator chooses
-   otherwise. The pre-flight (reachability, expected version, validation on
-   every node) is repeated right before the first write, so a node that
-   drifted after the preview aborts the whole apply and nothing is written.
+   already changed **and the node that failed, when its commit landed**,
+   from their pre-change snapshots; report every node and any
+   rollback failure. The pre-apply snapshot is taken inside the loop, right
+   before each write, so the node current has a restore point too. A node
+   without a configuration version is refused before the write. On failure the
+   node version is read back and the node is restored when it moved (an
+   unreadable version is restored as well, because leaving new configuration
+   on a node is worse than restoring something already restored). A
+   cancellation or a timeout is a failure like any other and leaves the commit
+   outcome unknown, because the commit can still land after the read: in that
+   case the node is restored without comparing versions. Rollback, state save
+   and audit use `CancellationToken.None`, so they do not depend on the life of
+   the HTTP request. There is no distributed
+   transaction: the Data Plane transaction is per node. For active-passive
+   clusters the canary is the active node; config is still applied to both
+   unless the operator chooses otherwise. The pre-flight (reachability,
+   expected version, validation on every node) is repeated right before the
+   first write, so a node that drifted after the preview aborts the whole
+   apply and nothing is written.
 6. **Rollback.** Apply a stored raw snapshot with validation; never edit an
    applied snapshot.
 
