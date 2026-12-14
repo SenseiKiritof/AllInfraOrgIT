@@ -575,23 +575,22 @@ multiple-`defaults` validation.
    already changed **and the node that failed, when its commit landed**,
    from their pre-change snapshots; report every node and any
    rollback failure. The pre-apply snapshot is taken inside the loop, right
-   before each write, so the node current has a restore point too: on failure
-   the node version is read back and the node is restored when it moved (an
+   before each write, so the node current has a restore point too. A node
+   without a configuration version is refused before the write. On failure the
+   node version is read back and the node is restored when it moved (an
    unreadable version is restored as well, because leaving new configuration
    on a node is worse than restoring something already restored). A
-   cancellation, a timeout or an interrupted request is a failure like any
-   other: rollback, state save and audit use `CancellationToken.None`, so they
-   do not depend on the life of the HTTP request. There is no distributed
+   cancellation or a timeout is a failure like any other and leaves the commit
+   outcome unknown, because the commit can still land after the read: in that
+   case the node is restored without comparing versions. Rollback, state save
+   and audit use `CancellationToken.None`, so they do not depend on the life of
+   the HTTP request. There is no distributed
    transaction: the Data Plane transaction is per node. For active-passive
    clusters the canary is the active node; config is still applied to both
    unless the operator chooses otherwise. The pre-flight (reachability,
    expected version, validation on every node) is repeated right before the
    first write, so a node that drifted after the preview aborts the whole
-   apply and nothing is written. A cancellation, a timeout or an interrupted
-   request is a failure like any other, and when the commit outcome is unknown
-   (cancellation, timeout, or a node with no configuration version) the node is
-   restored without comparing versions: a redundant restore is recoverable,
-   new configuration left on a node is not.
+   apply and nothing is written.
 6. **Rollback.** Apply a stored raw snapshot with validation; never edit an
    applied snapshot.
 
