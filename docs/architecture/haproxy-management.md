@@ -496,6 +496,9 @@ realistic selection; a batch endpoint can lower this later), `haproxy-apply`
 | `GET /overview?range=` | `ServerOperator` | rollup chart series |
 | `GET /routes`, `GET /servers` | `ServerOperator` | live snapshots with filters |
 | `GET /instances/{id}/config` | `ServerAdmin` | frontends/backends/defaults/listen/raw, secrets masked |
+| `POST /instances/{id}/backends` | `ServerAdmin` | create a backend (`name`, `mode`, optional `balance`); 409 on an existing name |
+| `PUT /instances/{id}/backends/{backend}` | `ServerAdmin` | `mode` and optional `balance`; a null balance leaves the current one |
+| `DELETE /instances/{id}/backends/{backend}` | `ServerAdmin` | delete an unreferenced backend; 409 `backend_in_use` lists the frontends that still point at it |
 | `GET /instances/{id}/certificates` | `ServerOperator` | metadata only, expiry |
 | `POST /instances/{id}/certificates`, `PUT/DELETE /{name}` | `ServerAdmin` | upload/replace/delete combined PEM, write-only |
 | `GET /metrics?instanceId=&kind=&proxy=&server=&minutes=` | `ServerOperator` | series |
@@ -554,6 +557,21 @@ multiple-`defaults` validation.
 
 ## 8. Config change flow and multi-node
 
+0. **Backend CRUD outside the plan flow.** A backend can be created, edited
+   (`mode`, `balance`) and deleted directly, without a change plan: the
+   structured writes use one Data Plane transaction and wait for the reload.
+   A backend is born with no servers; they are added with the existing
+   `servers` endpoint. The delete is refused with `409 backend_in_use` while a
+   frontend still names it, either as `default_backend` or through a
+   `use_backend` rule (parsed ones and raw conditions alike); the message
+   carries the reference list. Other references (`track`, `table`) are left to
+   the Data Plane API commit and surface as the usual
+   `502 haproxy_config_failed`. Before a backend or server delete the current
+   raw configuration is stored as a `Pre-delete` snapshot, so the rollback goes
+   through `POST /snapshots/{id}/rollback`. `balance` accepts only the
+   parameterless algorithms: `roundrobin`, `static-rr`, `leastconn`, `first`,
+   `source`, `random`; a null value leaves the backend's current balance
+   untouched.
 1. **Preview.** Load current config, check `Configuration-Version`, build
    operations and a line diff for every selected instance, store a
    `HaproxyChangePlan` (5 min TTL). Warnings: multiple `defaults` without
