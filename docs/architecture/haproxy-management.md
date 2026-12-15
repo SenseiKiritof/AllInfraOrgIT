@@ -572,6 +572,66 @@ multiple-`defaults` validation.
    parameterless algorithms: `roundrobin`, `static-rr`, `leastconn`, `first`,
    `source`, `random`; a null value leaves the backend's current balance
    untouched.
+
+   **Structured writes on a cluster member.** The structured writes above
+   (routes, frontends, binds, backends, servers, health check) refuse an
+   instance with a `ClusterId` unless the request carries
+   `allowClusterDivergence=true` (query string): the API answers
+   `409 cluster_member`. The Web client shows a confirmation and retries once
+   with the flag. A single-node edit stays possible, but never silent.
+   `GET /clusters/{id}/consistency` hashes the running raw configuration of
+   every node and answers `consistent` true (all hashes equal), false (hashes
+   differ) or null when at least one node could not be read, with the hash or
+   the reason per node. Raw applies (`POST /config`, `PUT /raw`) and the
+   cluster plan flow keep their own path.
+
+   **Bulk server delete.** `POST /instances/{id}/servers/delete` takes a JSON
+   list of `{backend, server}` (max 200, no duplicates) and deletes every
+   target in one Data Plane transaction: a single `If-Match`, one commit and
+   one reload. Every target is checked against the running configuration
+   first; a missing server refuses the whole list with `404 not_found` and
+   nothing is written or snapshotted. The `Pre-delete` snapshot and the
+   `haproxy.server.delete.bulk` audit (with the list) run after the guards and
+   before the transaction opens. The transaction helper lives in
+   `HaproxyClient`; single server and backend deletes share it. The
+   configuration panel adds server checkboxes, a per-backend select-all and a
+   "Delete selected (N)" button; the cluster guard applies to this route too.
+
+   **Backend rename.** `POST /instances/{id}/backends/{backend}/rename` with
+   `{"name": "..."}` avoids `PUT` (the appliance ignores a changed `name`). One
+   Data Plane transaction: `POST /backends` with the clone of the `full_section`
+   backend minus its child sections, one `POST` per server template and server,
+   one `PUT` per nested rule collection, a `PUT` on every frontend whose
+   `default_backend` points at the old name, a `PUT` on each `use_backend` rule
+   that references it, then `DELETE` of the old backend. `full_section=true`
+   returns `servers` and `server_templates` as maps (posted item by item) and
+   the rule sections as arrays (replaced in one `PUT`); nested lists inside a
+   plain `POST /backends` body are silently ignored by the appliance, which is
+   why the child sections are copied explicitly. A taken name answers `409
+   conflict`, a missing backend `404 not_found`. After the commit the route and
+   server snapshots of the instance move to the new name in place inside one
+   database transaction (stale rows already carrying the new name are dropped
+   first so the unique indexes cannot collide), so the snapshots keep their ids
+   and the manual or `Ignored` bindings survive the next refresh. Snapshot
+   reason `Pre-rename`. Metric history stays under the old proxy name until it
+   ages out. The existing server rename (`PUT /backends/{b}/servers/{s}` with a
+   new name) is verified live on the fixture.
+
+   **Advanced server and backend fields.** Added from a census of the real
+   configurations (5 reachable instances, 78 servers): server TLS `ssl`
+   (8 servers), `verify none` (8), `sni str(host)` (2); backend `option
+   forwardfor` (16 backends), `timeout server` (33), `timeout tunnel` (4),
+   `timeout connect` (1). Unused options (`maxconn`, `inter`, `rise`, `fall`,
+   `send-proxy`, `ssl_cafile`, `default_server`, `cookie`, `timeout queue`) are
+   deliberately not modelled. The modals show them in a collapsible
+   "Advanced" section. Semantics: on update a missing field is untouched, a
+   timeout of `0` removes the key (the UI sends `0` when an existing timeout is
+   emptied), an empty `verify`/`sni` removes that single key and `ssl=false`
+   clears `ssl`, `verify` and `sni`. `verify` (`none`/`required`), `sni` (no
+   spaces) and `forwardfor` require `mode http`; `verify` and `sni` require
+   `ssl` enabled; timeouts are integer ms in `0..86400000`. The create and
+   update input records accept optional fields, so existing callers and the
+   stored OpenAPI contract only gained optional properties.
 1. **Preview.** Load current config, check `Configuration-Version`, build
    operations and a line diff for every selected instance, store a
    `HaproxyChangePlan` (5 min TTL). Warnings: multiple `defaults` without
@@ -771,8 +831,9 @@ What exists today in `make ci` and in the live suite:
   behaviour.
 - Real-target checks on the lab VM stay manual and are not part of CI.
 
-Not covered: Playwright specs for HAProxy (discovery approval, binding,
-import) and any importer test, since the importer is out of scope.
+Playwright specs for HAProxy (discovery approval, binding and the structured
+config apply flow) live in `InfraOrgITWeb/e2e/haproxy-coverage.spec.ts`.
+Not covered: any importer test, since the importer is out of scope.
 
 ## 15. Decisions and remaining questions
 
@@ -809,8 +870,13 @@ The vertical slice and every later phase landed. What remains, in order:
    Blocked until the manager is retired.
 2. **Importer** from `manager.db` (§11), only if the cutover needs it.
 3. **Technical debt** with a named refactor: the second certificate CRUD path
-   (`HaproxyEndpoints` versus the canonical `CertificateEndpoints.ImportAsync`);
-   moving the per-cluster apply lock out of process memory when the API runs
-   with more than one replica.
-4. **Playwright** coverage for discovery approval, binding and the config
-   apply flow.
+   (`HaproxyEndpoints` versus the canonical `CertificateEndpoints.ImportAsync`).
+   The per-cluster apply lock is done: on MySQL/MariaDB it is a named advisory
+   lock (`GET_LOCK`) held on a dedicated connection for the duration of the
+   apply and keyed by a hash of the database name plus the cluster id, so it
+   holds across API replicas and two databases on the same server do not block
+   each other; non-MySQL providers (SQLite in standalone mode, one process)
+   keep the in-process semaphore fallback.
+Playwright coverage for discovery approval, binding and the structured config
+apply flow is done (`InfraOrgITWeb/e2e/haproxy-coverage.spec.ts`, verified
+against the dev stack on the `haproxy-test` fixture).
