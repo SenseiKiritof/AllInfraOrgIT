@@ -90,8 +90,9 @@ Opened on 2026-10-27. Each item is work not done yet: tick only after its verifi
   Downloaded credentials are attached to the server target in memory and used by ssh2 for console, file and action sessions; Client-mode Local tunnels run through an ssh2 forwarding server with the jump chain and host key fingerprint. Dynamic and Remote tunnels require the SSH agent and return a clear error with a downloaded credential. Secrets stay out of command lines and tunnel rows; restart resolves the credential again.
   Verification: desktop unit tests for the forwarding path, credential-only target hop and Dynamic/Remote rejection; API integration tests for the target fields; API/desktop CI.
 
-- [ ] **Credential rotation notification and local cleanup**
+- [x] **Credential rotation notification and local cleanup**
   Notify the desktop when a downloaded credential version changes and add a "clear local credentials" action.
+  Verification: `reconcileCredentialVersions` removes stale vault entries and flags them; the credentials modal shows the "Versione cambiata" hint plus a toast and offers "Cancella credenziali locali" (confirmed); desktop unit tests 115/115, shell harness shows the notice and the clear action toast.
 
 - [ ] **Standalone desktop with a local instance**
   Find a viable way to run InfraOrgIT Desktop without Keycloak, Docker, MySQL or the server stack: local storage and migrations, local authentication (OS keychain or local users), backup/restore, versioned inventory export/import, embedded or local API, upgrade path and packaging. Keep the current remote-instance mode. Decide the single-user/local-only scope, the security model and what is explicitly out of scope before implementation.
