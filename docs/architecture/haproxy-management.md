@@ -572,6 +572,18 @@ multiple-`defaults` validation.
    parameterless algorithms: `roundrobin`, `static-rr`, `leastconn`, `first`,
    `source`, `random`; a null value leaves the backend's current balance
    untouched.
+
+   **Structured writes on a cluster member.** The structured writes above
+   (routes, frontends, binds, backends, servers, health check) refuse an
+   instance with a `ClusterId` unless the request carries
+   `allowClusterDivergence=true` (query string): the API answers
+   `409 cluster_member`. The Web client shows a confirmation and retries once
+   with the flag. A single-node edit stays possible, but never silent.
+   `GET /clusters/{id}/consistency` hashes the running raw configuration of
+   every node and answers `consistent` true (all hashes equal), false (hashes
+   differ) or null when at least one node could not be read, with the hash or
+   the reason per node. Raw applies (`POST /config`, `PUT /raw`) and the
+   cluster plan flow keep their own path.
 1. **Preview.** Load current config, check `Configuration-Version`, build
    operations and a line diff for every selected instance, store a
    `HaproxyChangePlan` (5 min TTL). Warnings: multiple `defaults` without
