@@ -102,7 +102,7 @@ Opened on 2026-10-27. Each item is work not done yet: tick only after its verifi
 - [ ] **Electron packaging release**
   Run the Electron publish workflow and verify the four packages on clean machines: osx-arm64, osx-x64, win-x64 and linux-x64, with artifacts and GitHub Release assets present.
   Verification: workflow run green, each package installs and opens.
-  Progress: `v0.19.0` publish workflow green; all four archives and their `.sha256` files are on the GitHub Release; `checksums.txt` verifies against `update-public.pem` and all four archive digests match; the archives contain the Web resources and the standalone API sidecar; the osx-arm64 app opened with a fresh `userData`. Still to verify: install/open on clean osx-x64, win-x64 and linux-x64 machines.
+  Progress: `v0.19.0` publish workflow green; all four archives and their `.sha256` files are on the GitHub Release; `checksums.txt` verifies against `update-public.pem` and all four archive digests match; the archives contain the Web resources and the standalone API sidecar; osx-arm64 and osx-x64 (via Rosetta) opened with a fresh `userData`, and the linux-x64 binary stayed up under `xvfb` in an Ubuntu 24.04 container. Still to verify: install/open on a clean win-x64 machine (and signed/notarized copies under Signing and notarization).
 
 - [ ] **Signing and notarization**
   Add an Electron signing/notarization setup (macOS Developer ID, Windows Authenticode) and verify Gatekeeper, stapled ticket and Authenticode on a clean machine; packages stay unsigned until then.
