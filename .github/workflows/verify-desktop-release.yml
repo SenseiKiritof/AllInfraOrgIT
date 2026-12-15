@@ -1,0 +1,180 @@
+name: verify-desktop-release
+
+# Scarica gli archivi pubblicati di una release desktop e li apre su runner
+# puliti dei quattro OS: controlla manifest firmato, digest e avvio del
+# pacchetto (Electron + sidecar locale).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag da verificare (es. v0.19.0)
+        required: true
+        default: v0.19.0
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+            ext: .tar.gz
+            kind: linux
+          - target: osx-arm64
+            os: macos-latest
+            ext: .zip
+            kind: mac
+          - target: osx-x64
+            os: macos-15-intel
+            ext: .zip
+            kind: mac
+          - target: win-x64
+            os: windows-latest
+            ext: .zip
+            kind: win
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9A-Za-z.+-]+$ ]]; then
+            echo "::error::Invalid tag: $TAG"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          asset="InfraOrgIT-Desktop-$VERSION-${{ matrix.target }}${{ matrix.ext }}"
+          gh release download "$TAG" -R SenseiKiritof/InfraOrgITDesktop \
+            --pattern "$asset" \
+            --pattern "$asset.sha256" \
+            --pattern "checksums.txt" \
+            --pattern "checksums.txt.sig" \
+            --dir release
+          ls -lh release
+
+      - name: Verify signed manifest and archive digest
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          asset="InfraOrgIT-Desktop-$VERSION-${{ matrix.target }}${{ matrix.ext }}"
+          cd release
+          curl -fsSL \
+            https://raw.githubusercontent.com/SenseiKiritof/InfraOrgITDesktop/main/electron/update-public.pem \
+            -o update-public.pem
+          openssl dgst -sha256 -verify update-public.pem \
+            -signature checksums.txt.sig checksums.txt
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual=$(sha256sum "$asset" | awk '{print $1}')
+          else
+            actual=$(shasum -a 256 "$asset" | awk '{print $1}')
+          fi
+          expected=$(awk -v name="$asset" '$2 == name { print $1 }' checksums.txt)
+          sidecar=$(awk '{ print $1 }' "$asset.sha256")
+          if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
+            echo "::error::checksums.txt mismatch for $asset"
+            exit 1
+          fi
+          if [ "$actual" != "$sidecar" ]; then
+            echo "::error::$asset.sha256 mismatch for $asset"
+            exit 1
+          fi
+          echo "Digest verified: $asset"
+
+      - name: Extract archive
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          asset="release/InfraOrgIT-Desktop-$VERSION-${{ matrix.target }}${{ matrix.ext }}"
+          mkdir -p run
+          case "${{ matrix.kind }}" in
+            linux)
+              tar -xzf "$asset" -C run
+              ;;
+            mac)
+              unzip -q "$asset" -d run
+              ;;
+            win)
+              powershell -NoProfile -Command \
+                "Expand-Archive -LiteralPath '$asset' -DestinationPath 'run' -Force"
+              ;;
+          esac
+          find run -maxdepth 2 -type d | head -10
+          find run -maxdepth 3 -type f -name 'InfraOrgIT*' | head -10
+
+      - name: Launch app (macOS / Linux)
+        if: matrix.kind != 'win'
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.kind }}" in
+            linux)
+              sudo apt-get update -qq
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+                xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 >/dev/null
+              binary="run/InfraOrgIT-linux-x64/InfraOrgIT"
+              args=(--no-sandbox --disable-gpu --user-data-dir="$RUNNER_TEMP/ud")
+              xvfb-run -a "$binary" "${args[@]}" > app.log 2>&1 &
+              ;;
+            mac)
+              binary="run/InfraOrgIT.app/Contents/MacOS/InfraOrgIT"
+              args=(--disable-gpu --user-data-dir="$RUNNER_TEMP/ud")
+              "$binary" "${args[@]}" > app.log 2>&1 &
+              ;;
+          esac
+          pid=$!
+          sleep 10
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "::error::App exited during startup"
+            cat app.log || true
+            exit 1
+          fi
+          echo "App stayed alive for 10s: $binary"
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+
+      - name: Launch app (Windows)
+        if: matrix.kind == 'win'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path run -Recurse -Filter InfraOrgIT.exe |
+            Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "InfraOrgIT.exe not found in the archive"
+            exit 1
+          }
+          $ud = Join-Path $env:RUNNER_TEMP "ud"
+          $proc = Start-Process -FilePath $exe.FullName `
+            -ArgumentList "--disable-gpu", "--user-data-dir=$ud" -PassThru
+          Start-Sleep -Seconds 10
+          if ($proc.HasExited) {
+            Write-Error "App exited during startup with code $($proc.ExitCode)"
+            exit 1
+          }
+          Write-Output "App stayed alive for 10s: $($exe.FullName)"
+          Stop-Process -Id $proc.Id -Force
