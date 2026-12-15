@@ -831,8 +831,9 @@ What exists today in `make ci` and in the live suite:
   behaviour.
 - Real-target checks on the lab VM stay manual and are not part of CI.
 
-Not covered: Playwright specs for HAProxy (discovery approval, binding,
-import) and any importer test, since the importer is out of scope.
+Playwright specs for HAProxy (discovery approval, binding and the structured
+config apply flow) live in `InfraOrgITWeb/e2e/haproxy-coverage.spec.ts`.
+Not covered: any importer test, since the importer is out of scope.
 
 ## 15. Decisions and remaining questions
 
@@ -876,5 +877,6 @@ The vertical slice and every later phase landed. What remains, in order:
    holds across API replicas and two databases on the same server do not block
    each other; non-MySQL providers (SQLite in standalone mode, one process)
    keep the in-process semaphore fallback.
-4. **Playwright** coverage for discovery approval, binding and the config
-   apply flow.
+Playwright coverage for discovery approval, binding and the structured config
+apply flow is done (`InfraOrgITWeb/e2e/haproxy-coverage.spec.ts`, verified
+against the dev stack on the `haproxy-test` fixture).
