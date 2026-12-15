@@ -869,14 +869,18 @@ The vertical slice and every later phase landed. What remains, in order:
 1. **Cutover**: parallel run with the HAProxy Manager, runbook, flag removal.
    Blocked until the manager is retired.
 2. **Importer** from `manager.db` (§11), only if the cutover needs it.
-3. **Technical debt** with a named refactor: the second certificate CRUD path
-   (`HaproxyEndpoints` versus the canonical `CertificateEndpoints.ImportAsync`).
-   The per-cluster apply lock is done: on MySQL/MariaDB it is a named advisory
-   lock (`GET_LOCK`) held on a dedicated connection for the duration of the
-   apply and keyed by a hash of the database name plus the cluster id, so it
-   holds across API replicas and two databases on the same server do not block
-   each other; non-MySQL providers (SQLite in standalone mode, one process)
-   keep the in-process semaphore fallback.
-Playwright coverage for discovery approval, binding and the structured config
-apply flow is done (`InfraOrgITWeb/e2e/haproxy-coverage.spec.ts`, verified
-against the dev stack on the `haproxy-test` fixture).
+Done since P12:
+
+- the per-cluster apply lock is a MySQL/MariaDB named advisory lock
+  (`GET_LOCK`) held on a dedicated connection for the duration of the apply and
+  keyed by a hash of the database name plus the cluster id, so it holds across
+  API replicas and two databases on the same server do not block each other;
+  non-MySQL providers (SQLite in standalone mode, one process) keep the
+  in-process semaphore fallback;
+- the certificate catalogue has one CRUD path: the HAProxy tab upload/replace
+  goes through `CertificateImportService.ImportAsync`, delete through
+  `CertificateDeploymentService.RemoveFromStorageAsync`, and the certificate
+  page through the same services;
+- Playwright coverage for discovery approval, binding and the structured
+  config apply flow lives in `InfraOrgITWeb/e2e/haproxy-coverage.spec.ts`
+  (verified against the dev stack on the `haproxy-test` fixture).
