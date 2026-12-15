@@ -584,6 +584,18 @@ multiple-`defaults` validation.
    differ) or null when at least one node could not be read, with the hash or
    the reason per node. Raw applies (`POST /config`, `PUT /raw`) and the
    cluster plan flow keep their own path.
+
+   **Bulk server delete.** `POST /instances/{id}/servers/delete` takes a JSON
+   list of `{backend, server}` (max 200, no duplicates) and deletes every
+   target in one Data Plane transaction: a single `If-Match`, one commit and
+   one reload. Every target is checked against the running configuration
+   first; a missing server refuses the whole list with `404 not_found` and
+   nothing is written or snapshotted. The `Pre-delete` snapshot and the
+   `haproxy.server.delete.bulk` audit (with the list) run after the guards and
+   before the transaction opens. The transaction helper lives in
+   `HaproxyClient`; single server and backend deletes share it. The
+   configuration panel adds server checkboxes, a per-backend select-all and a
+   "Delete selected (N)" button; the cluster guard applies to this route too.
 1. **Preview.** Load current config, check `Configuration-Version`, build
    operations and a line diff for every selected instance, store a
    `HaproxyChangePlan` (5 min TTL). Warnings: multiple `defaults` without
