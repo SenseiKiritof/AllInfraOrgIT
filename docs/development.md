@@ -125,8 +125,11 @@ The full procedure and rollback are in
   `X.Y.Z`, `X.Y`, `sha-<commit>` and `latest` on `v*` tags. Branch and tag
   images are multi-arch. On non-PR runs the workflow uploads an SPDX SBOM,
   attests the build provenance and signs the image digest with keyless cosign.
-- The `v0.2.0` images predate the signing/SBOM/provenance steps; the next
-  version tag publishes signed versioned images.
+- `v0.19.0` is the first version tag published after the signing, SBOM and
+  provenance steps; `v0.2.0`/`latest` predate them. Verify it with
+  `docker manifest inspect`, `cosign verify` (cosign v2.5.2, the version the
+  workflow installs) and `gh attestation verify oci://...`. The release lock
+  records the digests under `images` (`make lock-images VERSION=0.19.0`).
 - **Desktop release**: `InfraOrgITDesktop/.github/workflows/publish.yml` runs
   on a `v*` tag from `main` and creates or updates the GitHub Release with the
   four platform archives, per-archive SHA-256 files and the signed checksum

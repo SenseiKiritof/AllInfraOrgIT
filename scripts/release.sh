@@ -65,6 +65,11 @@ with open(f"{meta}/versions.lock", "w", encoding="utf-8") as handle:
     handle.write("\n")
 PY
 
+# Con il flusso [Minor]/[Patch] il tag API/Web esiste già e le immagini sono in
+# build o già pubblicate: se i digest sono pronti entrano nel lock di release.
+# Altrimenti lo script li registra dopo il push con make lock-images.
+bash "$HERE/lock-images.sh" "$VERSION" --optional
+
 git -C "$META_ROOT" add versions.lock
 git -C "$META_ROOT" commit -m ":bookmark: release $TAG"
 for repo in "${REPOS[@]}"; do
