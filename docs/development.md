@@ -133,7 +133,10 @@ The full procedure and rollback are in
 - **Desktop release**: `InfraOrgITDesktop/.github/workflows/publish.yml` runs
   on a `v*` tag from `main` and creates or updates the GitHub Release with the
   four platform archives, per-archive SHA-256 files and the signed checksum
-  manifest. A manual dispatch only uploads workflow artifacts. macOS
+  manifest. The `AllInfraOrgIT` workflow `verify-desktop-release`
+  (`workflow_dispatch` with the release tag) verifies the published assets on
+  clean ubuntu/macos arm64/macos x64/windows runners: signed manifest, archive
+  digests, extraction and a 10s app launch with a fresh `userData`. A manual dispatch only uploads workflow artifacts. macOS
   signing/notarization and Windows signing are enabled only when the repository
   secrets exist; the manifest is signed with `UPDATE_SIGNING_KEY`.
 - `AllInfraOrgIT` and `InfraOrgITDocker` do not publish packages or releases;
