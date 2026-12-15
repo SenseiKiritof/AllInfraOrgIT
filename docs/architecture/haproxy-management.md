@@ -596,6 +596,26 @@ multiple-`defaults` validation.
    `HaproxyClient`; single server and backend deletes share it. The
    configuration panel adds server checkboxes, a per-backend select-all and a
    "Delete selected (N)" button; the cluster guard applies to this route too.
+
+   **Backend rename.** `POST /instances/{id}/backends/{backend}/rename` with
+   `{"name": "..."}` avoids `PUT` (the appliance ignores a changed `name`). One
+   Data Plane transaction: `POST /backends` with the clone of the `full_section`
+   backend minus its child sections, one `POST` per server template and server,
+   one `PUT` per nested rule collection, a `PUT` on every frontend whose
+   `default_backend` points at the old name, a `PUT` on each `use_backend` rule
+   that references it, then `DELETE` of the old backend. `full_section=true`
+   returns `servers` and `server_templates` as maps (posted item by item) and
+   the rule sections as arrays (replaced in one `PUT`); nested lists inside a
+   plain `POST /backends` body are silently ignored by the appliance, which is
+   why the child sections are copied explicitly. A taken name answers `409
+   conflict`, a missing backend `404 not_found`. After the commit the route and
+   server snapshots of the instance move to the new name in place inside one
+   database transaction (stale rows already carrying the new name are dropped
+   first so the unique indexes cannot collide), so the snapshots keep their ids
+   and the manual or `Ignored` bindings survive the next refresh. Snapshot
+   reason `Pre-rename`. Metric history stays under the old proxy name until it
+   ages out. The existing server rename (`PUT /backends/{b}/servers/{s}` with a
+   new name) is verified live on the fixture.
 1. **Preview.** Load current config, check `Configuration-Version`, build
    operations and a line diff for every selected instance, store a
    `HaproxyChangePlan` (5 min TTL). Warnings: multiple `defaults` without
