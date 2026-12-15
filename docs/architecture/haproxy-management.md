@@ -616,6 +616,22 @@ multiple-`defaults` validation.
    reason `Pre-rename`. Metric history stays under the old proxy name until it
    ages out. The existing server rename (`PUT /backends/{b}/servers/{s}` with a
    new name) is verified live on the fixture.
+
+   **Advanced server and backend fields.** Added from a census of the real
+   configurations (5 reachable instances, 78 servers): server TLS `ssl`
+   (8 servers), `verify none` (8), `sni str(host)` (2); backend `option
+   forwardfor` (16 backends), `timeout server` (33), `timeout tunnel` (4),
+   `timeout connect` (1). Unused options (`maxconn`, `inter`, `rise`, `fall`,
+   `send-proxy`, `ssl_cafile`, `default_server`, `cookie`, `timeout queue`) are
+   deliberately not modelled. The modals show them in a collapsible
+   "Advanced" section. Semantics: on update a missing field is untouched, a
+   timeout of `0` removes the key (the UI sends `0` when an existing timeout is
+   emptied), an empty `verify`/`sni` removes that single key and `ssl=false`
+   clears `ssl`, `verify` and `sni`. `verify` (`none`/`required`), `sni` (no
+   spaces) and `forwardfor` require `mode http`; `verify` and `sni` require
+   `ssl` enabled; timeouts are integer ms in `0..86400000`. The create and
+   update input records accept optional fields, so existing callers and the
+   stored OpenAPI contract only gained optional properties.
 1. **Preview.** Load current config, check `Configuration-Version`, build
    operations and a line diff for every selected instance, store a
    `HaproxyChangePlan` (5 min TTL). Warnings: multiple `defaults` without
