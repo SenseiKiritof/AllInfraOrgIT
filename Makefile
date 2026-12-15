@@ -1,7 +1,7 @@
 COMPOSE ?= docker compose -f ../InfraOrgITDocker/compose.yaml
 DOCKER_DIR ?= ../InfraOrgITDocker
 
-.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke security-scan legacy-dry-run release up-images check-env haproxy-test-up haproxy-test-down haproxy-test-verify haproxy-test-live
+.PHONY: dev infra full down config reset api web migrate seed test e2e e2e-full ci desktop-ci openapi backup restore load-test loadtest-mcp security-smoke security-scan legacy-dry-run release lock-images up-images check-env haproxy-test-up haproxy-test-down haproxy-test-verify haproxy-test-live
 
 dev:
 	./scripts/dev.sh
@@ -124,6 +124,11 @@ test:
 
 e2e:
 	yarn --cwd ../InfraOrgITWeb playwright test
+
+# Completa versions.lock con i digest GHCR di un tag vX.Y.Z giá pubblicato.
+lock-images:
+	@test -n "$(VERSION)" || { echo "VERSION richiesta: make lock-images VERSION=0.19.0"; exit 2; }
+	./scripts/lock-images.sh "$(VERSION)"
 
 e2e-full:
 	@$(COMPOSE) exec -T mysql sh -c 'mysql -u root -p"$$MYSQL_ROOT_PASSWORD" infraorgit -e "INSERT IGNORE INTO Users (Name,Surname,Username,CreatedAt,UpdatedAt,Version) VALUES (\"Dev\",\"Admin\",\"admin\",UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),0); INSERT IGNORE INTO RoleUser (RolesId,UsersId) SELECT 3,Id FROM Users WHERE Username=\"admin\";"'

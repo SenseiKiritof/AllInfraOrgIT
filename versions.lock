@@ -1,9 +1,13 @@
 {
-  "generatedAt": "2026-12-08T00:59:05Z",
+  "generatedAt": "2026-12-15T21:43:13Z",
   "repos": {
-    "InfraOrgITApi": "7ddd4c7890aaf5073083105ca5ed4f6825ac2a27",
-    "InfraOrgITWeb": "a6c1bf0ba38e7fdb0273a68939557d9895d9b52b",
-    "InfraOrgITDocker": "45eddd569d53c3955291bfe1a24de8540f4c7410",
-    "InfraOrgITDesktop": "904339719d7d86c7aa0079739e6bf4b44f4de510"
+    "InfraOrgITApi": "bb7b1188fbb5a2ffdb422313892a10382f981614",
+    "InfraOrgITWeb": "6147b9fbfbfe11105ea4d078f7439dedd512f90e",
+    "InfraOrgITDocker": "25506897c55ed3219463ae22a27c6c9dd8a28923",
+    "InfraOrgITDesktop": "cee0f2e213702201112295f2457c3d0e6717e9fa"
+  },
+  "images": {
+    "api": "ghcr.io/senseikiritof/infraorgit-api@sha256:183738218865c6557008ab1ce62f158d6692645e23428d8e5e5df561ee9be185",
+    "web": "ghcr.io/senseikiritof/infraorgit-web@sha256:6dc0302eefd9bf1f016c410ab5479e761236fcfd3eed2c5e0b5ae7bfc3763ddc"
   }
 }
