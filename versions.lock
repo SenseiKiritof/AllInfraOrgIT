@@ -5,5 +5,9 @@
     "InfraOrgITWeb": "6147b9fbfbfe11105ea4d078f7439dedd512f90e",
     "InfraOrgITDocker": "25506897c55ed3219463ae22a27c6c9dd8a28923",
     "InfraOrgITDesktop": "cee0f2e213702201112295f2457c3d0e6717e9fa"
+  },
+  "images": {
+    "api": "ghcr.io/senseikiritof/infraorgit-api@sha256:183738218865c6557008ab1ce62f158d6692645e23428d8e5e5df561ee9be185",
+    "web": "ghcr.io/senseikiritof/infraorgit-web@sha256:6dc0302eefd9bf1f016c410ab5479e761236fcfd3eed2c5e0b5ae7bfc3763ddc"
   }
 }

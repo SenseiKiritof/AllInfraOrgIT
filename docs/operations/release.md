@@ -36,15 +36,39 @@ make release VERSION=0.8.0
 2. runs `make ci`, `make desktop-ci` (npm unit tests) and `make e2e`
    (`SKIP_GATES=1`/`SKIP_E2E=1` only for testing);
 3. writes `versions.lock` with `generatedAt` and the current SHAs of the four application repos (`InfraOrgITApi`, `InfraOrgITWeb`, `InfraOrgITDocker`, `InfraOrgITDesktop`);
-4. commits `:bookmark: release v0.8.0` in the meta repo;
-5. creates the annotated tag `v0.8.0` in the four repos and in the meta repo;
-6. prints the push commands, to be run by hand.
+4. when the `v0.8.0` API/Web images are already published by the `tag` workflow (the `[Minor]`/`[Patch]` flow), records their GHCR digests under `images`; otherwise prints the missing digests and leaves `images` out;
+5. commits `:bookmark: release v0.8.0` in the meta repo;
+6. creates the annotated tag `v0.8.0` in the four repos and in the meta repo;
+7. prints the push commands, to be run by hand.
 
 `versions.lock` is generated: do not edit it by hand. `repos` is an object of
 commit SHAs keyed by repo name, so the desktop entry is additive. The committed
 file keeps its three entries until the next `make release`, which adds
-`InfraOrgITDesktop`. Consumers only validate the JSON (`jq empty`) and read the
-SHAs they need; they must ignore unknown keys.
+`InfraOrgITDesktop`. `images` is optional and holds the full immutable
+references (`api`, `web`), e.g.
+`ghcr.io/senseikiritof/infraorgit-api@sha256:...`. Consumers only validate the
+JSON (`jq empty`) and read the keys they need; they must ignore unknown keys.
+
+### Image digests after the push
+
+With the local-tag flow the `vX.Y.Z` tag is pushed after `make release`, so the
+images do not exist yet when the lock is written. Once the API/Web `docker`
+workflows finish on that tag, complete the lock from `main`:
+
+```bash
+make lock-images VERSION=0.19.0
+# api=ghcr.io/senseikiritof/infraorgit-api@sha256:...
+# web=ghcr.io/senseikiritof/infraorgit-web@sha256:...
+git add versions.lock
+git commit -m ":lock: image digests v0.19.0"
+```
+
+`scripts/lock-images.sh` resolves the multi-arch manifest digest with
+`docker buildx imagetools inspect` and fails if either tag is not published.
+For a deploy pinned to those digests set `API_TAG=0.19.0`,
+`API_DIGEST=<sha256 from api>`, `WEB_TAG=0.19.0` and `WEB_DIGEST=<sha256 from
+web>` in `deploy/.env` (`check-env.sh` accepts `X.Y.Z` plus digest; Compose
+renders `<repository>:<tag>@sha256:...`).
 
 ### Resolving a commit from a published `versions.lock`
 
