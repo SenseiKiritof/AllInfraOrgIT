@@ -97,7 +97,7 @@ Opened on 2026-10-27. Each item is work not done yet: tick only after its verifi
 - [ ] **Standalone desktop with a local instance**
   Find a viable way to run InfraOrgIT Desktop without Keycloak, Docker, MySQL or the server stack: local storage and migrations, local authentication (OS keychain or local users), backup/restore, versioned inventory export/import, embedded or local API, upgrade path and packaging. Keep the current remote-instance mode. Decide the single-user/local-only scope, the security model and what is explicitly out of scope before implementation.
   Study: [`docs/architecture/standalone-desktop.md`](architecture/standalone-desktop.md) recommends a self-contained .NET sidecar + SQLite + local session bootstrap, with a 3–5 day spike before the 27–42 day implementation. Import/export is part of v1: checksummed JSON, dry-run, `replace` into an empty local DB, credential metadata without secrets.
-  Released in `v0.3.17`/`v0.3.18`/`v0.4.0` after full gates: SQLite migration, local session/static Web, export/import with backup and three SQLite integration tests, Settings toggle, sidecar with one restart, local SSH exec/shell/tunnel smoke, `make ci`/`make desktop-ci`/`make e2e` green, and Settings → Dati e backup UI tested against SQLite and the full stack. Publish workflows built all four artifacts with sidecar + Web resources; the osx-arm64 artifact launched with fresh `userData`. Remaining: signed/notarized clean-machine package.
+  Released in `v0.3.17`/`v0.3.18`/`v0.4.0` after full gates: SQLite migration, local session/static Web, export/import with backup and three SQLite integration tests, Settings toggle, sidecar with one restart, local SSH exec/shell/tunnel smoke, `make ci`/`make desktop-ci`/`make e2e` green, and Settings → Dati e backup UI tested against SQLite and the full stack. Publish workflows built all four artifacts with sidecar + Web resources; the osx-arm64 artifact launched with fresh `userData`. Remaining: signed/notarized clean-machine package (signing is wired, see Signing and notarization; blocked on the Apple/Windows certificates).
 
 - [x] **Electron packaging release**
   Run the Electron publish workflow and verify the four packages on clean machines: osx-arm64, osx-x64, win-x64 and linux-x64, with artifacts and GitHub Release assets present.
@@ -105,6 +105,8 @@ Opened on 2026-10-27. Each item is work not done yet: tick only after its verifi
 
 - [ ] **Signing and notarization**
   Add an Electron signing/notarization setup (macOS Developer ID, Windows Authenticode) and verify Gatekeeper, stapled ticket and Authenticode on a clean machine; packages stay unsigned until then.
+  Setup wired in the desktop `publish.yml`: macOS imports `MACOS_CERTIFICATE_P12`/`MACOS_CERTIFICATE_PASSWORD`/`MACOS_KEYCHAIN_PASSWORD` into a temporary keychain, signs with Developer ID (`sign-mac.js`), notarizes with `APPLE_ID`/`APPLE_APP_PASSWORD`/`APPLE_TEAM_ID`, staples and runs `spctl`; Windows signs and verifies every executable with `signtool` (`WINDOWS_CERTIFICATE_PFX`/`WINDOWS_CERTIFICATE_PASSWORD`). Without the secrets every step skips and the packages stay unsigned, as before.
+  Verification: unsigned path green on `publish.yml` run `49752463663` (`version=0.19.0-unsigned-check`, four artifacts uploaded); signed path blocked on the missing Apple/Windows certificates and the clean-machine Gatekeeper/Authenticode check.
 
 - [ ] **Penetration test**
   Full external pentest of the MCP surface, tunnel abuse and the web app; the security smoke only covers the automated baseline.
