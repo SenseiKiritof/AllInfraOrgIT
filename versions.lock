@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-15T21:43:13Z",
+  "generatedAt": "2026-12-17T16:07:23Z",
   "repos": {
-    "InfraOrgITApi": "bb7b1188fbb5a2ffdb422313892a10382f981614",
-    "InfraOrgITWeb": "6147b9fbfbfe11105ea4d078f7439dedd512f90e",
-    "InfraOrgITDocker": "25506897c55ed3219463ae22a27c6c9dd8a28923",
-    "InfraOrgITDesktop": "cee0f2e213702201112295f2457c3d0e6717e9fa"
+    "InfraOrgITApi": "d7f73fe494e81affc2b00f3e3e33ba60706dcec7",
+    "InfraOrgITWeb": "415173c01862558f6d04be4cf3b71d7b3827f1d6",
+    "InfraOrgITDocker": "80f7ce989abd58fb1eeeff5e5e785d2fd5ab57f9",
+    "InfraOrgITDesktop": "d7adf028d0db9c33fbc536be7f310a65005f66e6"
   },
   "images": {
-    "api": "ghcr.io/senseikiritof/infraorgit-api@sha256:183738218865c6557008ab1ce62f158d6692645e23428d8e5e5df561ee9be185",
-    "web": "ghcr.io/senseikiritof/infraorgit-web@sha256:6dc0302eefd9bf1f016c410ab5479e761236fcfd3eed2c5e0b5ae7bfc3763ddc"
+    "api": "ghcr.io/senseikiritof/infraorgit-api@sha256:bd60c594f46e62bfb7e5d82957c75dfff087c1e4a5f9e00c5ffbeae92ef880c5",
+    "web": "ghcr.io/senseikiritof/infraorgit-web@sha256:df459a14be5849c712f6acda7758740c09f05824181bd108229930789e2a374e"
   }
 }
