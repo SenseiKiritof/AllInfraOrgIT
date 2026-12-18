@@ -45,6 +45,18 @@ AI actions and the audit log, with permissions per environment.
 - **Audit log** of consoles, actions, tests, MCP calls and tunnels. The audit
   chain is tamper-evident and can be anchored to an external SIEM/WORM sink.
 
+### Monitor host resources
+
+The **Home** page aggregates CPU, RAM, swap and disk for every server with an
+SSH credential and refreshes from read-only probes every minute. KPIs compare
+used and total resources with configurable warning and critical thresholds,
+**Servers to check** highlights overloaded or unreachable hosts, the per-server
+table filters and sorts by every metric, and the **CPU and RAM history** chart
+switches between 1 hour, 24 hours and 7 days with time labels on the axis.
+One-minute samples are kept for 7 days and five-minute samples for 90 days.
+
+![Home Resources section with resource KPIs, CPU and RAM history chart with time axis and per-server table](docs/screenshots/resources.png)
+
 ### Monitor HAProxy
 
 HAProxy discovery runs over the existing read-only SSH access; monitoring is an
@@ -69,6 +81,36 @@ before applying node by node.
 ![HAProxy Clusters tab with a consistent active-passive cluster](docs/screenshots/haproxy-clusters.png)
 
 Design notes: [HAProxy management](docs/architecture/haproxy-management.md).
+
+### Manage certificates
+
+`/certificates` keeps the certificate inventory: host TLS probes with opt-in
+SSH fallback track expiry, issuer, SAN, chain and hostname match; certificates
+can be imported, tracked, generated as RSA/ECDSA self-signed and deployed to
+HAProxy storage, HAProxy files or nginx with backup, reload verification and
+rollback. Private keys are encrypted and exports are audited. ACME DNS-01
+orders support manual TXT validation or an optional webhook publisher and
+create renewal orders automatically.
+
+### Check OS lifecycle
+
+Every hour InfraOrgIT reads the OS release of each server with an SSH
+credential and stores current version, available major upgrade, EOL date and
+status for Ubuntu, Debian, RHEL/Alma/Rocky/Oracle and SLES. The server list
+marks an EOL in orange within 60 days and in red after expiry;
+**Impostazioni → Aggiornamenti sistema operativo** enables the check and the
+LTS default, each server can inherit, force LTS or allow non-LTS, and
+**Controlla ora** in the server detail starts the same read-only check.
+
+### Query databases
+
+Database applications (MySQL/MariaDB, PostgreSQL, MongoDB, Redis, SQL Server,
+Oracle) show **Query DB** on every deployment. The query runs on the server
+through SSH with its local client, without storing database passwords in
+InfraOrgIT: MySQL, PostgreSQL and Oracle execute in a read-only transaction,
+while MongoDB, Redis and SQL Server need a read-only login on the server.
+Transaction control and write/escape statements are blocked, and the
+20-second result is shown in the browser and recorded in the execution log.
 
 ### Roles, language and theme
 
@@ -161,6 +203,14 @@ connection opens its own relay, so the load balancer needs WebSocket upgrades
 but no sticky sessions. Direct file downloads stream to a native save dialog;
 direct uploads are capped at 8 MB and larger files need `Auto` or `Server`.
 See [ADR-013](docs/adr/013-connection-policy.md).
+
+### Export and import inventory
+
+**Impostazioni → Dati e backup** exports the inventory as a versioned
+`.infraorgit.json` file and previews an import with counts, warnings and
+credential references before confirming. Replace import works only on an empty
+local SQLite instance and keeps a pre-import backup; the standalone desktop
+local instance exposes the same flow.
 
 ## See it in action
 
