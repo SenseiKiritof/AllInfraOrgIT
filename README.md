@@ -55,9 +55,18 @@ metadata. The **HAProxy** page shows an aggregate view of all proxies, one
 series per installation plus the total, filters and groups servers by backend,
 normalizes one- and five-minute buckets to requests per minute, and compares
 1/6/24 h or 7 days by requests, errors or response time. Certificates and
-HTTP/2, HTTP/3 and QUIC counters live in the instance tabs.
+HTTP/2, HTTP/3 and QUIC counters live in the instance tabs. Configuration
+changes are separate plan-based operations: the raw editor and route dialog
+preview a diff, snapshots keep rollback, and clusters check node consistency
+before applying node by node.
 
 ![HAProxy fleet overview with per-instance series, server status and application reconciliation](docs/screenshots/haproxy-overview.png)
+
+![HAProxy Configuration tab with frontend cards and rules](docs/screenshots/haproxy-configuration.png)
+
+![Editing the raw HAProxy configuration and previewing the change plan](docs/screenshots/haproxy-change-preview.gif)
+
+![HAProxy Clusters tab with a consistent active-passive cluster](docs/screenshots/haproxy-clusters.png)
 
 Design notes: [HAProxy management](docs/architecture/haproxy-management.md).
 
