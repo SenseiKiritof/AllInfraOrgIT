@@ -13,4 +13,4 @@ cp tools/graphify/workspace.example.json tools/graphify/workspace.json
 # edit "root"
 ```
 
-The graphify toolchain is installed in the environment (Phase 1); the repository versions the configuration only.
+The graphify toolchain is installed in the workspace environment; the repository versions the configuration only.

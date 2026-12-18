@@ -52,7 +52,7 @@ the digest printed by the registry and set it in `.env`; `main`/`dev`/`latest`
 without a digest are refused:
 
 ```bash
-docker buildx imagetools inspect ghcr.io/senseikiritof/infraorgit-api:0.4.0 \
+docker buildx imagetools inspect ghcr.io/senseikiritof/infraorgit-api:0.20.0 \
   --format '{{json .Manifest}}' | jq -r .digest
 # API_DIGEST=sha256:<64 hex> in deploy/.env
 ```
