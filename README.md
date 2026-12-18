@@ -105,11 +105,13 @@ change.
 ### Standalone desktop with a local instance
 
 InfraOrgIT Desktop can run without Keycloak, Docker, MySQL or a remote server:
-**Impostazioni → Istanze locali** starts the bundled .NET API on loopback, keeps
-the inventory in SQLite under the desktop data directory and serves the normal
-Web workspace. Several local instances can coexist, each with its own database,
-backups and credential key; remote instances stay available in the same window
-and a second launch focuses the existing one. The local user is a SystemAdmin
+**Nuova istanza → Locale (solo questo computer)** adds a local instance, which
+starts the bundled .NET API on loopback on the next launch, keeps the inventory
+in SQLite under the desktop data directory and serves the normal Web workspace;
+**Impostazioni → Istanze locali** lists and removes them. Several local
+instances can coexist, each with its own database, backups and credential key;
+remote instances stay available in the same window and a second launch focuses
+the existing one. The local user is a SystemAdmin
 with no login prompt; the OS account is the trust boundary. Local SSH tunnels,
 console, files and actions use the same code as the remote mode.
 
@@ -240,10 +242,12 @@ make dev
 is built with `--build-arg APP_VERSION=...`; published images receive the
 release tag.
 
-For a machine with no server stack, install the desktop package and enable
-**Impostazioni → Istanza locale**. The package carries the API and Web bundle;
-data stays in the desktop user-data directory. The packages are unsigned, so
-the first launch needs the usual Gatekeeper/SmartScreen confirmation.
+For a machine with no server stack, install the desktop package and add a local
+instance from **Nuova istanza → Locale (solo questo computer)**; it starts on
+the next launch. The package carries the API and Web bundle; data stays in the
+desktop user-data directory. The packages are unsigned unless the signing
+secrets are configured, so without them the first launch needs the usual
+Gatekeeper/SmartScreen confirmation.
 
 ## Workspace
 
@@ -273,7 +277,7 @@ the first launch needs the usual Gatekeeper/SmartScreen confirmation.
 ## Status
 
 Backend, browser app, RBAC, remote management, MCP, desktop tunnels, offline
-work and the legacy importer are working. The current 0.3.x line is the full-stack
+work and the legacy importer are working. The current 0.20.x line is the full-stack
 and desktop release; the published multi-arch API and web images are signed
 with cosign and include SBOM and provenance on non-PR builds. The remaining
 release work is Electron/Windows signing and notarization, credential rotation
