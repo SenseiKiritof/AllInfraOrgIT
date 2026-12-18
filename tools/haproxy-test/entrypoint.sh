@@ -17,6 +17,17 @@ if [ ! -f /etc/haproxy/ssl/onestep.pem ]; then
     rm -f /tmp/onestep.key /tmp/onestep.crt
 fi
 
+# The API client requires https for Direct transport: expose a self-signed TLS
+# listener so an instance can point at the fixture without weakening the API.
+if [ ! -f /etc/dataplaneapi/tls.crt ] || [ ! -f /etc/dataplaneapi/tls.key ]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+        -subj "/CN=localhost" \
+        -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" \
+        -keyout /etc/dataplaneapi/tls.key \
+        -out /etc/dataplaneapi/tls.crt >/dev/null 2>&1
+    chmod 600 /etc/dataplaneapi/tls.key
+fi
+
 cp /etc/haproxy-test/haproxy.cfg /etc/haproxy/haproxy.cfg
 cp /etc/haproxy-test/dataplaneapi.yml /etc/dataplaneapi/dataplaneapi.yml
 

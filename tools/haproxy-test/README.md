@@ -20,6 +20,7 @@ Endpoints:
 | Service | URL | Credentials |
 |---|---|---|
 | Data Plane API | http://localhost:15555/v3 | `admin` / `local-test` |
+| Data Plane API (TLS, self-signed) | https://localhost:15556/v3 | `admin` / `local-test` |
 | HAProxy HTTPS | https://localhost:18443 | self-signed |
 | HAProxy stats | https://localhost:18404 | `admin` / `test` |
 

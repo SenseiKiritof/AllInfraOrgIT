@@ -15,7 +15,7 @@ concurrency:
 jobs:
   keycloak-login:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
@@ -88,6 +88,11 @@ jobs:
           fi
           wait "$pull_pid" || cat /tmp/pull.log
 
+      # The HAProxy specs run against the disposable fixture exposed by
+      # tools/haproxy-test; the API needs the TLS port for Direct transport.
+      - name: Start HAProxy test fixture
+        run: make -C AllInfraOrgIT haproxy-test-up
+
       - name: Start stack
         run: |
           setsid make -C AllInfraOrgIT dev > /tmp/dev.log 2>&1 &
@@ -101,6 +106,16 @@ jobs:
           done
           cat /tmp/dev.log
           exit 1
+
+      # Admin only has SystemAdmin from the base data; the specs need a server
+      # where the group grants ServerAdmin, so they can register the
+      # haproxy-test instance through the API on a clean database.
+      - name: Seed HAProxy test topology
+        run: |
+          docker compose --env-file InfraOrgITDocker/.env \
+            -f InfraOrgITDocker/compose.yaml exec -T mysql \
+            sh -c 'exec mysql -u root -p"$MYSQL_ROOT_PASSWORD" infraorgit' \
+            < InfraOrgITWeb/e2e/fixtures/haproxy-test-seed.sql
 
       - name: Playwright login
         run: make -C AllInfraOrgIT e2e
@@ -117,3 +132,4 @@ jobs:
           if [ -f InfraOrgITDocker/compose.yaml ]; then
             docker compose -f InfraOrgITDocker/compose.yaml down -v || true
           fi
+          make -C AllInfraOrgIT haproxy-test-down || true
