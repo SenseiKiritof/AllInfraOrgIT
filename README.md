@@ -101,9 +101,9 @@ status for Ubuntu, Debian, RHEL/Alma/Rocky/Oracle and SLES. endoflife.date
 supplies the target version and EOL date; on Ubuntu the local release-upgrader
 check is used as a fallback when the catalog has no target. The server list
 marks an EOL in orange within 60 days and in red after expiry;
-**Impostazioni → Aggiornamenti sistema operativo** enables the check and the
+**Settings → Operating system updates** enables the check and the
 LTS default, each server can inherit, force LTS or allow non-LTS
-(RHEL/Alma/Rocky/Oracle, SLES and Debian are always LTS), and **Controlla ora**
+(RHEL/Alma/Rocky/Oracle, SLES and Debian are always LTS), and **Check now**
 in the server detail starts the same read-only check.
 
 ### Query databases
@@ -163,10 +163,10 @@ change.
 ### Standalone desktop with a local instance
 
 InfraOrgIT Desktop can run without Keycloak, Docker, MySQL or a remote server:
-**Nuova istanza → Locale (solo questo computer)** adds a local instance, which
+**New instance → Local (this computer only)** adds a local instance, which
 starts the bundled .NET API on loopback on the next launch, keeps the inventory
 in SQLite under the desktop data directory and serves the normal Web workspace;
-**Impostazioni → Istanze locali** lists and removes them. Several local
+**Settings → Local instances** lists and removes them. Several local
 instances can coexist, each with its own database, backups and credential key;
 remote instances stay available in the same window and a second launch focuses
 the existing one. The local user is a SystemAdmin
@@ -176,7 +176,7 @@ console, files and actions use the same code as the remote mode.
 The local API exposes versioned inventory export/import
 (`.infraorgit.json`): checksummed JSON, dry-run summary, `replace` into an empty
 local database, automatic pre-import backup and credential metadata without
-secrets. **Impostazioni → Dati e backup** gives the same export, preview,
+secrets. **Settings → Data and backup** gives the same export, preview,
 confirm/replace and warning flow in the browser. The package includes the API
 and Web resources; new local instances start on the next launch.
 
@@ -195,7 +195,7 @@ the next enrollment.
 ### Choose where connections run
 
 Every installation has one connection policy, set by `SystemAdmin` in
-**Impostazioni** (`/settings`). The default is **Auto**:
+**Settings** (`/settings`). The default is **Auto**:
 
 | Mode | What runs where | Best for |
 |---|---|---|
@@ -213,7 +213,7 @@ See [ADR-013](docs/adr/013-connection-policy.md).
 
 ### Export and import inventory
 
-**Impostazioni → Dati e backup** exports the inventory as a versioned
+**Settings → Data and backup** exports the inventory as a versioned
 `.infraorgit.json` file and previews an import with counts, warnings and
 credential references before confirming. Replace import works only on an empty
 local SQLite instance and keeps a pre-import backup; the standalone desktop
@@ -309,7 +309,7 @@ is built with `--build-arg APP_VERSION=...`; published images receive the
 release tag.
 
 For a machine with no server stack, install the desktop package and add a local
-instance from **Nuova istanza → Locale (solo questo computer)**; it starts on
+instance from **New instance → Local (this computer only)**; it starts on
 the next launch. The package carries the API and Web bundle; data stays in the
 desktop user-data directory. The packages are unsigned unless the signing
 secrets are configured, so without them the first launch needs the usual
