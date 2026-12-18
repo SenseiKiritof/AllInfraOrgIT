@@ -52,7 +52,7 @@ make full      # single Compose stack, including web and Caddy
 make test      # xunit + Testcontainers MySQL + Vitest
 make ci        # the real local gate: builds, tests, OpenAPI drift, lint
 make desktop-ci # npm ci + Electron unit tests
-make e2e       # Playwright against make dev
+make e2e       # Playwright against make dev (needs make haproxy-test-up for the HAProxy specs)
 make e2e-full  # Playwright against the full stack on https://localhost:8443
 make openapi   # regenerate openapi/InfraOrgIt.Api.json
 make migrate   # dotnet-ef with the pinned local tool

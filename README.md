@@ -45,6 +45,19 @@ AI actions and the audit log, with permissions per environment.
 - **Audit log** of consoles, actions, tests, MCP calls and tunnels. The audit
   chain is tamper-evident and can be anchored to an external SIEM/WORM sink.
 
+### Monitor host resources
+
+The **Home** page aggregates CPU, RAM, swap and disk for every server with an
+SSH credential and refreshes from read-only probes every minute by default.
+KPIs compare used and total resources with configurable warning and critical
+thresholds, **Servers to check** highlights overloaded or unreachable hosts,
+the per-server table filters and sorts by every metric, and the **CPU and RAM
+history** chart switches between 1 hour, 24 hours and 7 days with time labels
+on the axis. One-minute samples are kept for 7 days and five-minute samples
+for 90 days by default.
+
+![Home Resources section with resource KPIs, CPU and RAM history chart with time axis and per-server table](docs/screenshots/resources.png)
+
 ### Monitor HAProxy
 
 HAProxy discovery runs over the existing read-only SSH access; monitoring is an
@@ -55,11 +68,56 @@ metadata. The **HAProxy** page shows an aggregate view of all proxies, one
 series per installation plus the total, filters and groups servers by backend,
 normalizes one- and five-minute buckets to requests per minute, and compares
 1/6/24 h or 7 days by requests, errors or response time. Certificates and
-HTTP/2, HTTP/3 and QUIC counters live in the instance tabs.
+HTTP/2, HTTP/3 and QUIC counters live in the instance tabs. Configuration
+changes are separate plan-based operations: the raw editor and route dialog
+preview a diff, snapshots keep rollback, and clusters check node consistency
+before applying node by node.
 
 ![HAProxy fleet overview with per-instance series, server status and application reconciliation](docs/screenshots/haproxy-overview.png)
 
+![HAProxy Configuration tab with frontend cards and rules](docs/screenshots/haproxy-configuration.png)
+
+![Editing the raw HAProxy configuration and previewing the change plan](docs/screenshots/haproxy-change-preview.gif)
+
+![HAProxy Clusters tab with a consistent active-passive cluster](docs/screenshots/haproxy-clusters.png)
+
 Design notes: [HAProxy management](docs/architecture/haproxy-management.md).
+
+### Manage certificates
+
+`/certificates` keeps the certificate inventory: host TLS probes with opt-in
+SSH fallback track expiry, issuer, SAN, chain and hostname match; certificates
+can be imported, tracked, generated as RSA/ECDSA self-signed and deployed to
+HAProxy storage, HAProxy files or nginx with backup, reload verification and
+rollback. Private keys are encrypted and private-key exports are audited. ACME
+DNS-01 orders support manual TXT validation or an optional webhook publisher
+and create renewal orders automatically.
+
+### Check OS lifecycle
+
+Every hour InfraOrgIT reads the OS release of each server with an SSH
+credential and stores current version, available major upgrade, EOL date and
+status for Ubuntu, Debian, RHEL/Alma/Rocky/Oracle and SLES. endoflife.date
+supplies the target version and EOL date; on Ubuntu the local release-upgrader
+check is used as a fallback when the catalog has no target. The server list
+marks an EOL in orange within 60 days and in red after expiry;
+**Settings → Operating system updates** enables the check and the
+LTS default, each server can inherit, force LTS or allow non-LTS
+(RHEL/Alma/Rocky/Oracle, SLES and Debian are always LTS), and **Check now**
+in the server detail starts the same read-only check.
+
+### Query databases
+
+Database applications (MySQL/MariaDB, PostgreSQL, MongoDB, Redis, SQL Server,
+Oracle) show **Query DB** on every deployment. The query runs on the server
+through SSH with its local client, without storing database passwords in
+InfraOrgIT: MySQL, PostgreSQL and Oracle execute in a read-only transaction,
+SQL Server inside a transaction that is rolled back, and MongoDB and Redis are
+limited to read operations by the block list; for MongoDB, Redis and SQL
+Server the client login on the server should be read-only. There is no query
+allowlist: joins, CTEs, aggregation pipelines and read commands are allowed,
+while transaction control and write/escape statements are blocked, and the
+20-second result is shown in the browser and recorded in the execution log.
 
 ### Roles, language and theme
 
@@ -105,18 +163,20 @@ change.
 ### Standalone desktop with a local instance
 
 InfraOrgIT Desktop can run without Keycloak, Docker, MySQL or a remote server:
-**Impostazioni → Istanze locali** starts the bundled .NET API on loopback, keeps
-the inventory in SQLite under the desktop data directory and serves the normal
-Web workspace. Several local instances can coexist, each with its own database,
-backups and credential key; remote instances stay available in the same window
-and a second launch focuses the existing one. The local user is a SystemAdmin
+**New instance → Local (this computer only)** adds a local instance, which
+starts the bundled .NET API on loopback on the next launch, keeps the inventory
+in SQLite under the desktop data directory and serves the normal Web workspace;
+**Settings → Local instances** lists and removes them. Several local
+instances can coexist, each with its own database, backups and credential key;
+remote instances stay available in the same window and a second launch focuses
+the existing one. The local user is a SystemAdmin
 with no login prompt; the OS account is the trust boundary. Local SSH tunnels,
 console, files and actions use the same code as the remote mode.
 
 The local API exposes versioned inventory export/import
 (`.infraorgit.json`): checksummed JSON, dry-run summary, `replace` into an empty
 local database, automatic pre-import backup and credential metadata without
-secrets. **Impostazioni → Dati e backup** gives the same export, preview,
+secrets. **Settings → Data and backup** gives the same export, preview,
 confirm/replace and warning flow in the browser. The package includes the API
 and Web resources; new local instances start on the next launch.
 
@@ -135,7 +195,7 @@ the next enrollment.
 ### Choose where connections run
 
 Every installation has one connection policy, set by `SystemAdmin` in
-**Impostazioni** (`/settings`). The default is **Auto**:
+**Settings** (`/settings`). The default is **Auto**:
 
 | Mode | What runs where | Best for |
 |---|---|---|
@@ -150,6 +210,14 @@ connection opens its own relay, so the load balancer needs WebSocket upgrades
 but no sticky sessions. Direct file downloads stream to a native save dialog;
 direct uploads are capped at 8 MB and larger files need `Auto` or `Server`.
 See [ADR-013](docs/adr/013-connection-policy.md).
+
+### Export and import inventory
+
+**Settings → Data and backup** exports the inventory as a versioned
+`.infraorgit.json` file and previews an import with counts, warnings and
+credential references before confirming. Replace import works only on an empty
+local SQLite instance and keeps a pre-import backup; the standalone desktop
+local instance exposes the same flow.
 
 ## See it in action
 
@@ -172,7 +240,7 @@ data.
 
 **SSH console**
 
-![SSH session with hostname, uptime, disk usage, application log and health endpoint](docs/screenshots/console.gif)
+![SSH session with hostname, uptime, application log and health endpoint](docs/screenshots/console.gif)
 
 ![Two consoles side by side, minimized to the bar and reopened](docs/screenshots/console-split.gif)
 
@@ -240,10 +308,12 @@ make dev
 is built with `--build-arg APP_VERSION=...`; published images receive the
 release tag.
 
-For a machine with no server stack, install the desktop package and enable
-**Impostazioni → Istanza locale**. The package carries the API and Web bundle;
-data stays in the desktop user-data directory. The packages are unsigned, so
-the first launch needs the usual Gatekeeper/SmartScreen confirmation.
+For a machine with no server stack, install the desktop package and add a local
+instance from **New instance → Local (this computer only)**; it starts on
+the next launch. The package carries the API and Web bundle; data stays in the
+desktop user-data directory. The packages are unsigned unless the signing
+secrets are configured, so without them the first launch needs the usual
+Gatekeeper/SmartScreen confirmation.
 
 ## Workspace
 
@@ -273,7 +343,7 @@ the first launch needs the usual Gatekeeper/SmartScreen confirmation.
 ## Status
 
 Backend, browser app, RBAC, remote management, MCP, desktop tunnels, offline
-work and the legacy importer are working. The current 0.3.x line is the full-stack
+work and the legacy importer are working. The current 0.20.x line is the full-stack
 and desktop release; the published multi-arch API and web images are signed
 with cosign and include SBOM and provenance on non-PR builds. The remaining
 release work is Electron/Windows signing and notarization, credential rotation

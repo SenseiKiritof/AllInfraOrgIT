@@ -1,10 +1,10 @@
 # HAProxy 3.2 test stack
 
 Disposable local HAProxy 3.2.25 with the Data Plane API 3.2.20, used only for
-development and integration tests. It never points at the Fastweb VMs.
+development and integration tests. It never points at production servers.
 
-The fixture is derived from the `ws201OneStep` configuration with real hosts,
-IPs, hashes and passwords replaced by test values. It keeps the directives
+The fixture is derived from a production configuration with real hosts, IPs,
+hashes and passwords replaced by test values. It keeps the directives
 InfraOrgIT does not model (`expose-experimental-directives`, `set-src`,
 `normalize-uri`, `http-check`, `http-after-response`) so tests can assert that
 structured edits do not lose them.
@@ -20,6 +20,7 @@ Endpoints:
 | Service | URL | Credentials |
 |---|---|---|
 | Data Plane API | http://localhost:15555/v3 | `admin` / `local-test` |
+| Data Plane API (TLS, self-signed) | https://localhost:15556/v3 | `admin` / `local-test` |
 | HAProxy HTTPS | https://localhost:18443 | self-signed |
 | HAProxy stats | https://localhost:18404 | `admin` / `test` |
 
